@@ -138,12 +138,61 @@ builder.Services.AddSmartStrings(builder.Configuration.GetSection("SmartStrings"
 
 The culture is resolved in this order: the one passed to `Fill`, then `DefaultCulture`, then the thread culture (or the invariant culture when `InheritThreadCulture` is `false`). These settings are global to the process.
 
+## Strict filling
+
+`Fill` is tolerant: a placeholder without a value becomes empty. `FillStrict` throws instead, listing every problem at once.
+
+```csharp
+try
+{
+    "Hi {name}, order {ordr}".FillStrict(new { name = "Ana", order = 7 });
+}
+catch (MissingPlaceholderValuesException ex)
+{
+    // ex.MissingKeys: "ordr"
+}
+```
+
+`TryFill` reports the same problems without an exception, and also accepts a culture:
+
+```csharp
+if (!"Total: {total:C2}".TryFill(new { }, new CultureInfo("en-US"), out var result, out var missing))
+{
+    // result is null, missing contains "total"
+}
+```
+
+Strict filling works with objects and dictionaries:
+
+| Situation | Result |
+|---|---|
+| The model or dictionary has no such key | error, even with a fallback |
+| The value is `null` and there is a fallback | the fallback is used |
+| The value is `null` and there is no fallback | error |
+| A `null` `IFormattable` property, such as `{price:C2}` | error, because the text is a format |
+
+## Reusable templates
+
+`SmartTemplate` parses a template once. `Validate<T>` catches a misspelled placeholder at startup, before the template is used.
+
+```csharp
+var orders = SmartTemplate.Parse("/users/{userId}/orders?date={date:yyyy-MM-dd}");
+
+orders.Placeholders;             // "userId", "date"
+orders.Validate<OrderRequest>(); // throws if OrderRequest lacks one of them
+
+var url = orders.FillStrict(new OrderRequest { UserId = 7, Date = new DateTime(2026, 1, 15) });
+// "/users/7/orders?date=2026-01-15"
+```
+
+`Validate<T>` checks that the properties exist on `T`, not that they will have values or that formats are valid. A derived instance may have properties that `Validate<T>` does not see.
+
 ## Behavior to know about
 
-- A placeholder with no value and no fallback becomes an empty string, so a misspelled name does not raise an error.
+- With `Fill`, a placeholder with no value and no fallback becomes an empty string. Use `FillStrict` to get an error instead.
 - A format on a missing value is treated as a fallback: `{price:C2}` without a price yields `C2`.
 - Braces cannot be escaped.
-- Named placeholders accept letters, digits and underscores. Nested paths such as `{User.Name}` are not supported; use `map`.
+- Named placeholders accept letters, digits and underscores. Other text, such as `{user-id}` or `{ name }`, stays in the output, and strict filling does not report it. Nested paths such as `{User.Name}` are not supported; use `map`.
 
 ## Compatibility
 
