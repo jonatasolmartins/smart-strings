@@ -275,27 +275,38 @@ namespace SmartStrings
 
         /// <summary>
         /// Returns a key lookup when the value is a dictionary, or null otherwise.
-        /// The dictionary's own key comparer is preserved, and empty strings count as missing,
-        /// matching the <c>Dictionary&lt;string, string?&gt;</c> overload.
         /// </summary>
         private static Func<string, object?>? AsDictionaryLookup(object values)
         {
-            Func<string, object?>? lookup = values switch
+            var entries = AsDictionaryEntries(values);
+            if (entries == null) return null;
+
+            return key => entries(key).Value;
+        }
+
+        /// <summary>
+        /// Returns whether a dictionary contains a key, and its value, or null if the value is not a dictionary.
+        /// The dictionary's own key comparer is preserved, and empty strings count as missing values,
+        /// matching the <c>Dictionary&lt;string, string?&gt;</c> overload.
+        /// </summary>
+        private static Func<string, (bool Known, object? Value)>? AsDictionaryEntries(object values)
+        {
+            Func<string, (bool Known, object? Value)>? entries = values switch
             {
-                IDictionary<string, object?> d => key => d.TryGetValue(key, out var v) ? v : null,
-                IReadOnlyDictionary<string, object?> d => key => d.TryGetValue(key, out var v) ? v : null,
-                IDictionary<string, string?> d => key => d.TryGetValue(key, out var v) ? v : null,
-                IReadOnlyDictionary<string, string?> d => key => d.TryGetValue(key, out var v) ? v : null,
-                IDictionary d => key => d.Contains(key) ? d[key] : null,
+                IDictionary<string, object?> d => key => d.TryGetValue(key, out var v) ? (true, v) : (false, null),
+                IReadOnlyDictionary<string, object?> d => key => d.TryGetValue(key, out var v) ? (true, v) : (false, null),
+                IDictionary<string, string?> d => key => d.TryGetValue(key, out var v) ? (true, (object?)v) : (false, null),
+                IReadOnlyDictionary<string, string?> d => key => d.TryGetValue(key, out var v) ? (true, (object?)v) : (false, null),
+                IDictionary d => key => d.Contains(key) ? (true, d[key]) : (false, null),
                 _ => null
             };
 
-            if (lookup == null) return null;
+            if (entries == null) return null;
 
             return key =>
             {
-                var value = lookup(key);
-                return value is string text && text.Length == 0 ? null : value;
+                var (known, value) = entries(key);
+                return (known, value is string text && text.Length == 0 ? null : value);
             };
         }
 
@@ -311,6 +322,102 @@ namespace SmartStrings
             }
         }
 
+
+        /// <summary>
+        /// Fills a template from an object or dictionary, failing when a placeholder cannot be satisfied.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">The template is null.</exception>
+        /// <exception cref="MissingPlaceholderValuesException">One or more placeholders have no value.</exception>
+        /// <exception cref="ArgumentException">The value is a single value rather than an object or dictionary.</exception>
+        public static string FillStrict<T>(this string template, T values, CultureInfo? culture = null)
+        {
+            var missing = ResolveStrict(template, values, out var resolved);
+            if (missing.Count > 0)
+                throw new MissingPlaceholderValuesException(missing);
+
+            return template.FillWithObjects(key => resolved.TryGetValue(key, out var value) ? value : null, culture);
+        }
+
+        /// <summary>
+        /// Same rules as <see cref="FillStrict{T}"/>, reporting the missing placeholders instead of throwing.
+        /// </summary>
+        public static bool TryFill<T>(this string template, T values, out string? result, out IReadOnlyList<string> missing)
+        {
+            missing = ResolveStrict(template, values, out var resolved);
+            result = missing.Count == 0
+                ? template.FillWithObjects(key => resolved.TryGetValue(key, out var value) ? value : null)
+                : null;
+
+            return result != null;
+        }
+
+        /// <summary>
+        /// Reads the value of every placeholder and returns the names of those that cannot be satisfied.
+        /// A placeholder is missing when the model has no such key, or when its value is null and
+        /// there is no fallback (text after ':' on an IFormattable property is a format, not a fallback).
+        /// </summary>
+        private static List<string> ResolveStrict<T>(string template, T values, out Dictionary<string, object?> resolved)
+        {
+            if (template is null) throw new ArgumentNullException(nameof(template));
+
+            var source = AsStrictSource(values);
+            var found = new Dictionary<string, object?>(StringComparer.Ordinal);
+            var missing = new List<string>();
+
+            foreach (Match match in NamedPlaceholderRegex.Matches(template))
+            {
+                var key = match.Groups[1].Value;
+                var (known, value, formattableType) = source(key);
+                var hasFallback = match.Groups[2].Success && !formattableType;
+
+                if (known && value != null)
+                    found[key] = value;
+                else if ((!known || !hasFallback) && !missing.Contains(key))
+                    missing.Add(key);
+            }
+
+            resolved = found;
+            return missing;
+        }
+
+        /// <summary>
+        /// Describes how a model answers for a key: whether it exists, its value,
+        /// and whether the property is declared with an IFormattable type.
+        /// </summary>
+        private static Func<string, (bool Known, object? Value, bool FormattableType)> AsStrictSource(object? values)
+        {
+            if (values is null)
+                return _ => (false, null, false);
+
+            var entries = AsDictionaryEntries(values);
+            if (entries != null)
+            {
+                return key =>
+                {
+                    var (known, value) = entries(key);
+                    return (known, value, false);
+                };
+            }
+
+            var type = values.GetType();
+            if (type.IsPrimitive || values is string || values is IFormattable)
+                throw new ArgumentException("Strict filling requires an object or a dictionary, not a single value.", nameof(values));
+
+            var properties = new Dictionary<string, PropertyInfo>(StringComparer.OrdinalIgnoreCase);
+            foreach (var prop in GetReadableProperties(type))
+            {
+                properties[prop.Name] = prop;
+            }
+
+            return key =>
+            {
+                if (!properties.TryGetValue(key, out var prop))
+                    return (false, null, false);
+
+                var declared = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
+                return (true, prop.GetValue(values), typeof(IFormattable).IsAssignableFrom(declared));
+            };
+        }
 
         /// <summary>
         /// Fills a template using the flat properties of a model, allowing custom overrides for nested or formatted values.
