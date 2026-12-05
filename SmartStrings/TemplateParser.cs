@@ -11,10 +11,11 @@ namespace SmartStrings
     /// </summary>
     internal sealed class TemplateSegment
     {
-        private TemplateSegment(string text, string? name, string? format, string? fallback)
+        private TemplateSegment(string text, string? name, int alignment, string? format, string? fallback)
         {
             Text = text;
             Name = name;
+            Alignment = alignment;
             Format = format;
             Fallback = fallback;
         }
@@ -22,25 +23,32 @@ namespace SmartStrings
         /// <summary>The literal text, or the placeholder as written.</summary>
         public string Text { get; }
         public string? Name { get; }
+
+        /// <summary>Minimum width, as in C#: positive aligns right, negative aligns left.</summary>
+        public int Alignment { get; }
         public string? Format { get; }
         public string? Fallback { get; }
 
-        public static TemplateSegment Literal(string text) => new TemplateSegment(text, null, null, null);
+        public static TemplateSegment Literal(string text) => new TemplateSegment(text, null, 0, null, null);
 
-        public static TemplateSegment Placeholder(string text, string name, string? format, string? fallback) =>
-            new TemplateSegment(text, name, format, fallback);
+        public static TemplateSegment Placeholder(string text, string name, int alignment, string? format, string? fallback) =>
+            new TemplateSegment(text, name, alignment, format, fallback);
     }
 
     /// <summary>
     /// Reads templates. Braces form a placeholder only when a name is attached to the opening brace:
-    /// <c>{name}</c>, <c>{name:format}</c>, <c>{name??fallback}</c> or <c>{name:format??fallback}</c>.
+    /// <c>{name,alignment:format??fallback}</c>, where only the name is required and may be a path such as
+    /// <c>User.Name</c>.
     /// <c>{{name}}</c> writes the text <c>{name}</c>. Other braces are ordinary text.
     /// </summary>
     internal static class TemplateParser
     {
+        // Templates may come from outside the code; this keeps padding from creating huge strings.
+        private const int MaxAlignment = 9999;
+
         private static readonly Regex SpacedNameRegex = new Regex(@"\G\{[ \t]+(\w+)[ \t]*\}", RegexOptions.Compiled);
         private static readonly Regex ContentRegex = new Regex(
-            @"\A(?<name>\w+)(?::(?<format>.*?))?(?:\?\?(?<fallback>.*))?\z",
+            @"\A(?<name>\w+(?:\.\w+)*)(?:[ \t]*,[ \t]*(?<alignment>-?\d+))?(?::(?<format>.*?))?(?:\?\?(?<fallback>.*))?\z",
             RegexOptions.Compiled | RegexOptions.Singleline);
 
         /// <exception cref="FormatException">A placeholder is malformed.</exception>
@@ -99,6 +107,7 @@ namespace SmartStrings
                     segments.Add(TemplateSegment.Placeholder(
                         template.Substring(i, end - i + 1),
                         match.Groups["name"].Value,
+                        ReadAlignment(match.Groups["alignment"]),
                         format.Success && format.Length > 0 ? format.Value : null,
                         fallback.Success ? fallback.Value : null));
                     i = end + 1;
@@ -133,18 +142,31 @@ namespace SmartStrings
                     continue;
                 }
 
-                var value = lookup(segment.Name);
-                if (value == null)
-                    result.Append(segment.Fallback);
-                else if (segment.Format == null)
-                    result.Append(value.ToString());
-                else if (value is IFormattable formattable)
-                    result.Append(formattable.ToString(segment.Format, culture));
-                else
-                    throw FormatNotSupported(segment.Name, segment.Format);
+                var text = ValueText(segment, lookup(segment.Name), culture);
+                result.Append(segment.Alignment < 0 ? text.PadRight(-segment.Alignment) : text.PadLeft(segment.Alignment));
             }
 
             return result.ToString();
+        }
+
+        private static int ReadAlignment(Group group)
+        {
+            if (!group.Success) return 0;
+
+            if (int.TryParse(group.Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var alignment) &&
+                alignment >= -MaxAlignment && alignment <= MaxAlignment)
+                return alignment;
+
+            throw new FormatException($"Alignment {group.Value} is out of range: use -{MaxAlignment} to {MaxAlignment}.");
+        }
+
+        private static string ValueText(TemplateSegment segment, object? value, CultureInfo culture)
+        {
+            if (value == null) return segment.Fallback ?? string.Empty;
+            if (segment.Format == null) return value.ToString() ?? string.Empty;
+            if (value is IFormattable formattable) return formattable.ToString(segment.Format, culture);
+
+            throw FormatNotSupported(segment.Name!, segment.Format);
         }
 
         public static FormatException FormatNotSupported(string name, string format) =>

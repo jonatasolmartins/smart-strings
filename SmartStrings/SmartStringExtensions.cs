@@ -212,8 +212,10 @@ namespace SmartStrings
         {
             if (string.IsNullOrEmpty(template)) return template;
 
-            return template.FillWithObjects(
-                key => values.TryGetValue(key, out var value) && !string.IsNullOrEmpty(value) ? value : null);
+            return template.FillWithObjects(PathLookup(EntrySource(
+                key => values.TryGetValue(key, out var value)
+                    ? (true, string.IsNullOrEmpty(value) ? null : value)
+                    : (false, (object?)null))));
         }
 
         /// <summary>
@@ -259,9 +261,9 @@ namespace SmartStrings
                 return template.FillWithObjects(_ => null, culture);
 
             // Dictionaries are looked up by key; they must be checked before reading properties.
-            var lookup = AsDictionaryLookup(values);
-            if (lookup != null)
-                return template.FillWithObjects(lookup, culture);
+            var entries = AsDictionaryEntries(values);
+            if (entries != null)
+                return template.FillWithObjects(PathLookup(EntrySource(entries)), culture);
 
             // The runtime type is used so that a model declared as object (or a base type) is read correctly.
             var type = values.GetType();
@@ -275,24 +277,7 @@ namespace SmartStrings
                 return template.Fill(text ?? string.Empty);
             }
 
-            var dict = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-            foreach (var prop in GetReadableProperties(type))
-            {
-                dict[prop.Name] = prop.GetValue(values);
-            }
-
-            return template.FillWithObjects(key => dict.TryGetValue(key, out var value) ? value : null, culture);
-        }
-
-        /// <summary>
-        /// Returns a key lookup when the value is a dictionary, or null otherwise.
-        /// </summary>
-        private static Func<string, object?>? AsDictionaryLookup(object values)
-        {
-            var entries = AsDictionaryEntries(values);
-            if (entries == null) return null;
-
-            return key => entries(key).Value;
+            return template.FillWithObjects(PathLookup(PropertySource(values)), culture);
         }
 
         /// <summary>
@@ -300,7 +285,7 @@ namespace SmartStrings
         /// The dictionary's own key comparer is preserved, and empty strings count as missing values,
         /// matching the <c>Dictionary&lt;string, string?&gt;</c> overload.
         /// </summary>
-        private static Func<string, (bool Known, object? Value)>? AsDictionaryEntries(object values)
+        internal static Func<string, (bool Known, object? Value)>? AsDictionaryEntries(object values)
         {
             Func<string, (bool Known, object? Value)>? entries = values switch
             {
@@ -387,7 +372,7 @@ namespace SmartStrings
                 var key = segment.Name;
                 if (key == null) continue;
 
-                var (known, value) = source(key);
+                var (known, value) = PathResolver.Resolve(key, source);
 
                 if (known && value != null)
                     found[key] = value;
@@ -400,29 +385,45 @@ namespace SmartStrings
         }
 
         /// <summary>
-        /// Describes how a model answers for a key: whether it exists, and its value.
+        /// The root source for strict filling.
         /// </summary>
-        private static Func<string, (bool Known, object? Value)> AsStrictSource(object? values)
+        private static Func<string, (bool Known, object? Value, Type? Declared)> AsStrictSource(object? values)
         {
             if (values is null)
-                return _ => (false, null);
+                return _ => (false, null, null);
 
             var entries = AsDictionaryEntries(values);
             if (entries != null)
-                return entries;
+                return EntrySource(entries);
 
             var type = values.GetType();
             if (type.IsPrimitive || values is string || values is IFormattable)
                 throw new ArgumentException("Strict filling requires an object or a dictionary, not a single value.", nameof(values));
 
-            var properties = new Dictionary<string, PropertyInfo>(StringComparer.OrdinalIgnoreCase);
-            foreach (var prop in GetReadableProperties(type))
-            {
-                properties[prop.Name] = prop;
-            }
-
-            return key => properties.TryGetValue(key, out var prop) ? (true, prop.GetValue(values)) : (false, (object?)null);
+            return PropertySource(values);
         }
+
+        private static Func<string, (bool Known, object? Value, Type? Declared)> PropertySource(object model)
+        {
+            var properties = PathResolver.GetProperties(model.GetType());
+
+            return key => properties.TryGetValue(key, out var property)
+                ? (true, property.GetValue(model), property.PropertyType)
+                : (false, (object?)null, (Type?)null);
+        }
+
+        private static Func<string, (bool Known, object? Value, Type? Declared)> EntrySource(
+            Func<string, (bool Known, object? Value)> entries)
+        {
+            return key =>
+            {
+                var (known, value) = entries(key);
+                return (known, value, null);
+            };
+        }
+
+        private static Func<string, object?> PathLookup(Func<string, (bool Known, object? Value, Type? Declared)> source) =>
+            key => PathResolver.Resolve(key, source).Value;
 
         /// <summary>
         /// Fills a template using the flat properties of a model, allowing custom overrides for nested or formatted values.
@@ -443,10 +444,16 @@ namespace SmartStrings
 
             // Values stay as objects until here so that format specifiers can be applied.
             // Empty strings count as missing, so the fallback is used.
-            return template.FillWithObjects(
-                key => baseDict.TryGetValue(key, out var value) && !(value is string text && text.Length == 0)
-                    ? value
-                    : null);
+            var properties = PathResolver.GetProperties(typeof(T));
+
+            return template.FillWithObjects(PathLookup(key =>
+            {
+                if (!baseDict.TryGetValue(key, out var value))
+                    return (false, null, null);
+
+                var declared = properties.TryGetValue(key, out var property) ? property.PropertyType : null;
+                return (true, value is string text && text.Length == 0 ? null : value, declared);
+            }));
         }
 
         /// <summary>

@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -48,27 +47,21 @@ namespace SmartStrings
         {
             var type = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
 
-            if (IsDictionary(type) || type.IsPrimitive || type == typeof(string) || typeof(IFormattable).IsAssignableFrom(type))
+            if (PathResolver.IsDictionary(type) || type.IsPrimitive || type == typeof(string) || typeof(IFormattable).IsAssignableFrom(type))
                 throw new ArgumentException($"Only object types can be validated, not {type.Name}.", nameof(T));
 
-            // An interface does not list the properties of the interfaces it extends.
-            var types = type.IsInterface ? new[] { type }.Concat(type.GetInterfaces()) : new[] { type };
-
-            var properties = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
-            foreach (var prop in types.SelectMany(SmartStringExtensions.GetReadableProperties))
-            {
-                properties[prop.Name] = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
-            }
-
-            var missing = Placeholders.Where(name => !properties.ContainsKey(name)).ToList();
+            var missing = Placeholders
+                .Where(path => !PathResolver.TryGetDeclaredType(type, path.Split('.'), out _))
+                .ToList();
             if (missing.Count > 0)
                 throw new MissingPlaceholderValuesException(missing);
 
             foreach (var placeholder in _placeholders.Where(segment => segment.Format != null))
             {
                 // Only sealed and value types are certain: a value of another declared type may be formattable.
-                var declared = properties[placeholder.Name!];
-                if ((declared.IsSealed || declared.IsValueType) && !typeof(IFormattable).IsAssignableFrom(declared))
+                PathResolver.TryGetDeclaredType(type, placeholder.Name!.Split('.'), out var declared);
+                if (declared != null && (declared.IsSealed || declared.IsValueType) &&
+                    !typeof(IFormattable).IsAssignableFrom(declared))
                     throw TemplateParser.FormatNotSupported(placeholder.Name!, placeholder.Format!);
             }
         }
@@ -88,12 +81,5 @@ namespace SmartStrings
         /// <summary>Same rules as the <c>TryFill</c> extension method with a culture.</summary>
         public bool TryFill<T>(T values, CultureInfo? culture, out string? result, out IReadOnlyList<string> missing) =>
             _template.TryFill(values, culture, out result, out missing);
-
-        private static bool IsDictionary(Type type) =>
-            typeof(IDictionary).IsAssignableFrom(type) ||
-            new[] { type }.Concat(type.GetInterfaces()).Any(candidate =>
-                candidate.IsGenericType &&
-                (candidate.GetGenericTypeDefinition() == typeof(IDictionary<,>) ||
-                 candidate.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>)));
     }
 }
