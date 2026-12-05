@@ -76,26 +76,23 @@ public class SmartStringExtensionsTests : IDisposable
     }
 
     [Fact]
-    public void Fill_WithEmptyTemplate_ReturnsEmptyString()
+    public void Fill_WithEmptyTemplate_Throws()
     {
-        var result = "".Fill("test");
-        result.ShouldBeEmpty();
+        Should.Throw<ArgumentException>(() => "".Fill("test"));
     }
 
     [Fact]
-    public void Fill_WithNoPlaceholders_ReturnsOriginalString()
+    public void Fill_WithNoPlaceholders_Throws()
     {
-        var result = "Just a normal string".Fill("ignored");
-        result.ShouldBe("Just a normal string");
+        Should.Throw<ArgumentException>(() => "Just a normal string".Fill("ignored"));
     }
 
     [Fact]
-    public void Fill_WithNullTemplate_ReturnTheNullTemplate()
+    public void Fill_WithNullTemplate_Throws()
     {
         string? template = null;
 
-        var act = template!.Fill("value");
-        act.ShouldBeNull();
+        Should.Throw<ArgumentNullException>(() => template!.Fill("value"));
     }
 
     [Fact]
@@ -109,21 +106,17 @@ public class SmartStringExtensionsTests : IDisposable
     }
 
     [Fact]
-    public void Fill_WithExtraValues_IgnoresThem()
+    public void Fill_WithExtraValues_Throws()
     {
         var template = "Hello {0}";
-        var result = template.Fill("Alice", "Extra", "More");
-
-        result.ShouldBe("Hello Alice");
+        Should.Throw<ArgumentException>(() => template.Fill("Alice", "Extra", "More"));
     }
 
     [Fact]
-    public void Fill_WithFewerValues_LeavesPlaceholderUnchanged()
+    public void Fill_WithFewerValues_Throws()
     {
         var template = "Hello {0}, welcome to {1}";
-        var result = template.Fill("Alice");
-
-        result.ShouldBe("Hello Alice, welcome to {1}");
+        Should.Throw<ArgumentException>(() => template.Fill("Alice"));
     }
 
     [Fact]

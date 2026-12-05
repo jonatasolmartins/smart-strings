@@ -23,22 +23,22 @@ namespace SmartStrings
     public static class TemplateString
     {
          /// <summary>
-        /// Replaces the first placeholder in the string with the provided value.
+        /// Fills a template that has a single placeholder name with the value.
         /// </summary>
         /// <remarks>
-        /// Returns the original template if it is null or empty.
+        /// The template cannot be null.
         /// </remarks>
-        /// <param name="template">The template string containing a single placeholder.</param>
+        /// <param name="template">A template with exactly one placeholder name, or only {0}.</param>
         /// <param name="value">The value to insert into the template.</param>
         /// <returns>The filled string.</returns>
         public static string Fill(string template, string value) =>
             SmartStringExtensions.Fill(template, value);
 
         /// <summary>
-        /// Replaces placeholders in the string with the corresponding values in the order provided.
+        /// Replaces numeric placeholders such as {0} with the value at that index.
         /// </summary>
         /// <remarks>
-        /// Returns the original template if it is null or empty.
+        /// The template cannot be null.
         /// </remarks>
         /// <param name="template">The template string containing placeholders.</param>
         /// <param name="values">The values to insert into the placeholders in order.</param>
@@ -51,7 +51,7 @@ namespace SmartStrings
         /// Supports fallback values in the form <c>{key??fallback}</c>.
         /// </summary>
         /// <remarks>
-        /// Returns the original template if it is null or empty.
+        /// The template cannot be null.
         /// </remarks>
         /// <param name="template">The template string containing named placeholders.</param>
         /// <param name="values">A dictionary of keys and values to fill the template.</param>
@@ -65,8 +65,8 @@ namespace SmartStrings
         /// Named placeholders support fallback values in the form <c>{key??fallback}</c>.
         /// </summary>
         /// <remarks>
-        /// If the model is a primitive or string, replaces the first placeholder only.
-        /// If the template is null or empty, it is returned as is.
+        /// A single value needs a template with exactly one placeholder name.
+        /// The template cannot be null.
         /// </remarks>
         /// <param name="template">The template string containing named or positional placeholders.</param>
         /// <param name="values">A value or object whose data is used to fill the template.</param>
@@ -81,8 +81,8 @@ namespace SmartStrings
         /// or fallback values for non-formattable types.
         /// </summary>
         /// <remarks>
-        /// If the model is a primitive or string, replaces the first placeholder only.
-        /// If the template is null or empty, it is returned as is.
+        /// A single value needs a template with exactly one placeholder name.
+        /// The template cannot be null.
         /// Format specifiers work with DateTime, decimal, int, and other IFormattable types.
         /// </remarks>
         /// <param name="template">The template string containing named or positional placeholders.</param>
@@ -150,52 +150,76 @@ namespace SmartStrings
         }
 
         /// <summary>
-        /// Replaces the first placeholder in the string with the provided value.
+        /// Fills a template that has a single placeholder name with the value.
         /// </summary>
         /// <remarks>
-        /// Returns the original template if it is null or empty.
+        /// The template cannot be null.
         /// </remarks>
-        /// <param name="template">The template string containing a single placeholder.</param>
+        /// <param name="template">A template with exactly one placeholder name, or only {0}.</param>
         /// <param name="value">The value to insert into the template.</param>
         /// <returns>The filled string.</returns>
         public static string Fill(this string template, string value)
         {
-            if (string.IsNullOrEmpty(template)) return template;
-
-            return ReplaceInOrder(template, value ?? string.Empty);
+            return FillSingle(template, value, null);
         }
 
         /// <summary>
-        /// Replaces placeholders in the string with the corresponding values in the order provided.
+        /// Replaces numeric placeholders such as {0} with the value at that index.
         /// </summary>
         /// <remarks>
-        /// Returns the original template if it is null or empty.
+        /// The template cannot be null.
         /// </remarks>
         /// <param name="template">The template string containing placeholders.</param>
         /// <param name="values">The values to insert into the placeholders in order.</param>
         /// <returns>The filled string.</returns>
         public static string Fill(this string template, params string[] values)
         {
-            if (string.IsNullOrEmpty(template)) return template;
+            if (template is null) throw new ArgumentNullException(nameof(template));
             if (values is null) throw new ArgumentNullException(nameof(values));
 
-            return ReplaceInOrder(template, values);
+            var indexes = new HashSet<int>();
+            foreach (var name in PlaceholderNames(template))
+            {
+                if (!int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var index) || index >= values.Length)
+                    throw new ArgumentException(
+                        $"With {values.Length} values, placeholders must be numbers from 0 to {values.Length - 1}, but found '{name}'.",
+                        nameof(template));
+
+                indexes.Add(index);
+            }
+
+            if (indexes.Count != values.Length)
+                throw new ArgumentException(
+                    $"{values.Length} values were given, but the template uses {indexes.Count} of them.", nameof(values));
+
+            return TemplateParser.Render(
+                template, name => values[int.Parse(name, CultureInfo.InvariantCulture)], ResolveCulture(null));
         }
 
         /// <summary>
-        /// Replaces placeholders with the values in order of appearance; those without a value are kept.
+        /// Fills a template that has a single placeholder name with one value.
         /// </summary>
-        private static string ReplaceInOrder(string template, params string[] values)
+        private static string FillSingle(string template, object? value, CultureInfo? culture)
         {
-            var result = new StringBuilder();
-            var next = 0;
+            if (template is null) throw new ArgumentNullException(nameof(template));
 
+            var names = new HashSet<string>(PlaceholderNames(template), StringComparer.OrdinalIgnoreCase);
+            var name = names.Count == 1 ? System.Linq.Enumerable.First(names) : null;
+            var isOtherIndex = name != null && int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var index) && index != 0;
+
+            if (name == null || isOtherIndex)
+                throw new ArgumentException(
+                    "A single value needs a template with exactly one placeholder name, or only {0}.", nameof(template));
+
+            return TemplateParser.Render(template, _ => value, ResolveCulture(culture));
+        }
+
+        private static IEnumerable<string> PlaceholderNames(string template)
+        {
             foreach (var segment in TemplateParser.Parse(template))
             {
-                result.Append(segment.Name != null && next < values.Length ? values[next++] : segment.Text);
+                if (segment.Name != null) yield return segment.Name;
             }
-
-            return result.ToString();
         }
 
         /// <summary>
@@ -203,19 +227,16 @@ namespace SmartStrings
         /// Supports fallback values in the form <c>{key??fallback}</c>.
         /// </summary>
         /// <remarks>
-        /// Returns the original template if it is null or empty.
+        /// The template cannot be null.
         /// </remarks>
         /// <param name="template">The template string containing named placeholders.</param>
         /// <param name="values">A dictionary of keys and values to fill the template.</param>
         /// <returns>The filled string with all placeholders replaced.</returns>
         public static string Fill(this string template, Dictionary<string, string?> values)
         {
-            if (string.IsNullOrEmpty(template)) return template;
+            if (template is null) throw new ArgumentNullException(nameof(template));
 
-            return template.FillWithObjects(PathLookup(EntrySource(
-                key => values.TryGetValue(key, out var value)
-                    ? (true, string.IsNullOrEmpty(value) ? null : value)
-                    : (false, (object?)null))));
+            return template.FillWithObjects(PathLookup(EntrySource(AsDictionaryEntries(values)!)));
         }
 
         /// <summary>
@@ -225,8 +246,8 @@ namespace SmartStrings
         /// or fallback values for non-formattable types.
         /// </summary>
         /// <remarks>
-        /// If the model is a primitive or string, replaces the first placeholder only.
-        /// If the template is null or empty, it is returned as is.
+        /// A single value needs a template with exactly one placeholder name.
+        /// The template cannot be null.
         /// Format specifiers work with DateTime, decimal, int, and other IFormattable types.
         /// </remarks>
         /// <param name="template">The template string containing named or positional placeholders.</param>
@@ -244,8 +265,8 @@ namespace SmartStrings
         /// or fallback values for non-formattable types.
         /// </summary>
         /// <remarks>
-        /// If the model is a primitive or string, replaces the first placeholder only.
-        /// If the template is null or empty, it is returned as is.
+        /// A single value needs a template with exactly one placeholder name.
+        /// The template cannot be null.
         /// Format specifiers work with DateTime, decimal, int, and other IFormattable types.
         /// </remarks>
         /// <param name="template">The template string containing named or positional placeholders.</param>
@@ -255,7 +276,7 @@ namespace SmartStrings
         public static string Fill<T>(this string template, T values, CultureInfo? culture)
         {
 
-            if (string.IsNullOrEmpty(template)) return template;
+            if (template is null) throw new ArgumentNullException(nameof(template));
 
             if (values is null)
                 return template.FillWithObjects(_ => null, culture);
@@ -270,11 +291,7 @@ namespace SmartStrings
 
             if (type.IsPrimitive || values is string || values is IFormattable)
             {
-                var text = values is IFormattable formattable
-                    ? formattable.ToString(null, ResolveCulture(culture))
-                    : values.ToString();
-
-                return template.Fill(text ?? string.Empty);
+                return FillSingle(template, values, culture);
             }
 
             return template.FillWithObjects(PathLookup(PropertySource(values)), culture);
@@ -282,27 +299,42 @@ namespace SmartStrings
 
         /// <summary>
         /// Returns whether a dictionary contains a key, and its value, or null if the value is not a dictionary.
-        /// The dictionary's own key comparer is preserved, and empty strings count as missing values,
-        /// matching the <c>Dictionary&lt;string, string?&gt;</c> overload.
+        /// The exact key wins; otherwise keys are compared ignoring case, and more than one match is an error.
         /// </summary>
         internal static Func<string, (bool Known, object? Value)>? AsDictionaryEntries(object values)
         {
-            Func<string, (bool Known, object? Value)>? entries = values switch
+            return values switch
             {
-                IDictionary<string, object?> d => key => d.TryGetValue(key, out var v) ? (true, v) : (false, null),
-                IReadOnlyDictionary<string, object?> d => key => d.TryGetValue(key, out var v) ? (true, v) : (false, null),
-                IDictionary<string, string?> d => key => d.TryGetValue(key, out var v) ? (true, (object?)v) : (false, null),
-                IReadOnlyDictionary<string, string?> d => key => d.TryGetValue(key, out var v) ? (true, (object?)v) : (false, null),
-                IDictionary d => key => d.Contains(key) ? (true, d[key]) : (false, null),
+                IDictionary<string, object?> d => Entries(key => d.TryGetValue(key, out var v) ? (true, v) : (false, null), () => d.Keys),
+                IReadOnlyDictionary<string, object?> d => Entries(key => d.TryGetValue(key, out var v) ? (true, v) : (false, null), () => d.Keys),
+                IDictionary<string, string?> d => Entries(key => d.TryGetValue(key, out var v) ? (true, (object?)v) : (false, null), () => d.Keys),
+                IReadOnlyDictionary<string, string?> d => Entries(key => d.TryGetValue(key, out var v) ? (true, (object?)v) : (false, null), () => d.Keys),
+                IDictionary d => Entries(key => d.Contains(key) ? (true, d[key]) : (false, null), () => d.Keys),
                 _ => null
             };
+        }
 
-            if (entries == null) return null;
-
+        private static Func<string, (bool Known, object? Value)> Entries(
+            Func<string, (bool Known, object? Value)> exact, Func<IEnumerable> keys)
+        {
             return key =>
             {
-                var (known, value) = entries(key);
-                return (known, value is string text && text.Length == 0 ? null : value);
+                var found = exact(key);
+                if (found.Known) return found;
+
+                string? match = null;
+                foreach (var candidate in keys())
+                {
+                    if (!(candidate is string text) || !string.Equals(text, key, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    if (match != null)
+                        throw new ArgumentException($"The key '{key}' is ambiguous: '{match}' and '{text}' differ only in case.");
+
+                    match = text;
+                }
+
+                return match == null ? found : exact(match);
             };
         }
 
@@ -430,7 +462,7 @@ namespace SmartStrings
         /// </summary>
         public static string Fill<T>(this string template, T model, Action<TemplateMap<T>> map)
         {
-            if (string.IsNullOrEmpty(template)) return string.Empty;
+            if (template is null) throw new ArgumentNullException(nameof(template));
 
             var baseDict = SmartStringExtensions.ExtractValues(model);
 
@@ -452,7 +484,7 @@ namespace SmartStrings
                     return (false, null, null);
 
                 var declared = properties.TryGetValue(key, out var property) ? property.PropertyType : null;
-                return (true, value is string text && text.Length == 0 ? null : value, declared);
+                return (true, value, declared);
             }));
         }
 
@@ -478,7 +510,7 @@ namespace SmartStrings
         /// </summary>
         private static string FillWithObjects(this string template, Func<string, object?> lookup, CultureInfo? culture = null)
         {
-            if (string.IsNullOrEmpty(template)) return template;
+            if (template is null) throw new ArgumentNullException(nameof(template));
 
             return TemplateParser.Render(template, lookup, ResolveCulture(culture));
         }

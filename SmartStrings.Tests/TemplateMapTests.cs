@@ -226,26 +226,23 @@ namespace SmartStrings.Tests
         }
 
         [Fact]
-        public void Fill_WithEmptyTemplate_ReturnsEmptyString()
+        public void Fill_WithEmptyTemplate_Throws()
         {
-            var result = TemplateString.Fill("", "test");
-            result.ShouldBeEmpty();
+            Should.Throw<ArgumentException>(() => TemplateString.Fill("", "test"));
         }
 
         [Fact]
-        public void Fill_WithNoPlaceholders_ReturnsOriginalString()
+        public void Fill_WithNoPlaceholders_Throws()
         {
-            var result = TemplateString.Fill("Just a normal string", "ignored");
-            result.ShouldBe("Just a normal string");
+            Should.Throw<ArgumentException>(() => TemplateString.Fill("Just a normal string", "ignored"));
         }
 
         [Fact]
-        public void Fill_WithNullTemplate_ReturnTheNullTemplate()
+        public void Fill_WithNullTemplate_Throws()
         {
             string? template = null;
 
-            var act = TemplateString.Fill(template!, "value");
-            act.ShouldBeNull();
+            Should.Throw<ArgumentNullException>(() => TemplateString.Fill(template!, "value"));
         }
 
         [Fact]
@@ -259,21 +256,17 @@ namespace SmartStrings.Tests
         }
 
         [Fact]
-        public void Fill_WithExtraValues_IgnoresThem()
+        public void Fill_WithExtraValues_Throws()
         {
             var template = "Hello {0}";
-            var result = TemplateString.Fill(template, "Alice", "Extra", "More");
-
-            result.ShouldBe("Hello Alice");
+            Should.Throw<ArgumentException>(() => TemplateString.Fill(template, "Alice", "Extra", "More"));
         }
 
         [Fact]
-        public void Fill_WithFewerValues_LeavesPlaceholderUnchanged()
+        public void Fill_WithFewerValues_Throws()
         {
             var template = "Hello {0}, welcome to {1}";
-            var result = TemplateString.Fill(template, "Alice");
-
-            result.ShouldBe("Hello Alice, welcome to {1}");
+            Should.Throw<ArgumentException>(() => TemplateString.Fill(template, "Alice"));
         }
 
         [Fact]

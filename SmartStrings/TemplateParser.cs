@@ -163,8 +163,9 @@ namespace SmartStrings
         private static string ValueText(TemplateSegment segment, object? value, CultureInfo culture)
         {
             if (value == null) return segment.Fallback ?? string.Empty;
-            if (segment.Format == null) return value.ToString() ?? string.Empty;
+            // The culture applies to every formattable value, with or without a format.
             if (value is IFormattable formattable) return formattable.ToString(segment.Format, culture);
+            if (segment.Format == null) return value.ToString() ?? string.Empty;
 
             throw FormatNotSupported(segment.Name!, segment.Format);
         }

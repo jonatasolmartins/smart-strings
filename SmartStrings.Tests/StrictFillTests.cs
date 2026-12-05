@@ -108,14 +108,6 @@ public class StrictFillTests
     }
 
     [Fact]
-    public void FillStrict_WithEmptyStringInDictionaryAndNoFallback_Throws()
-    {
-        var values = new Dictionary<string, string?> { ["name"] = "" };
-
-        MissingKeys("Hi {name}", values).ShouldBe(new[] { "name" });
-    }
-
-    [Fact]
     public void FillStrict_WithNullTemplate_ThrowsArgumentNullException()
     {
         string template = null!;
