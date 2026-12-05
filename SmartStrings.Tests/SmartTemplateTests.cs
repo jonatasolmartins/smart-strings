@@ -124,7 +124,7 @@ public class SmartTemplateTests
     [Fact]
     public void Fill_WithMissingValue_IsTolerant()
     {
-        SmartTemplate.Parse("Hi {name:Guest}").Fill(new { }).ShouldBe("Hi Guest");
+        SmartTemplate.Parse("Hi {name??Guest}").Fill(new { }).ShouldBe("Hi Guest");
     }
 
     [Fact]

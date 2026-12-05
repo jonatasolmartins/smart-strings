@@ -10,7 +10,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Text.RegularExpressions;
+using System.Text;
 
 [assembly: InternalsVisibleTo("SmartStrings.Tests")]
 
@@ -48,7 +48,7 @@ namespace SmartStrings
 
         /// <summary>
         /// Replaces named placeholders in the template with values from a dictionary.
-        /// Supports fallback values in the form <c>{key:fallback}</c>.
+        /// Supports fallback values in the form <c>{key??fallback}</c>.
         /// </summary>
         /// <remarks>
         /// Returns the original template if it is null or empty.
@@ -62,7 +62,7 @@ namespace SmartStrings
         /// <summary>
         /// Replaces placeholders in the template with values from a model.
         /// Supports both flat objects (with public properties) and primitive values.
-        /// Named placeholders support fallback values in the form <c>{key:fallback}</c>.
+        /// Named placeholders support fallback values in the form <c>{key??fallback}</c>.
         /// </summary>
         /// <remarks>
         /// If the model is a primitive or string, replaces the first placeholder only.
@@ -115,9 +115,6 @@ namespace SmartStrings
     /// </summary>
     public static class SmartStringExtensions
     {
-        internal static readonly Regex NamedPlaceholderRegex = new Regex(@"\{(\w+)(?::([^}]*))?\}", RegexOptions.Compiled);
-        private static readonly Regex GenericPlaceholderRegex = new Regex(@"\{[^{}]+\}", RegexOptions.Compiled);
-
         /// <summary>
         /// Global configuration options for SmartStrings.
         /// </summary>
@@ -165,8 +162,7 @@ namespace SmartStrings
         {
             if (string.IsNullOrEmpty(template)) return template;
 
-            // A MatchEvaluator inserts the value literally; a replacement string would interpret '$' sequences.
-            return GenericPlaceholderRegex.Replace(template, _ => value ?? string.Empty, 1);
+            return ReplaceInOrder(template, value ?? string.Empty);
         }
 
         /// <summary>
@@ -183,18 +179,28 @@ namespace SmartStrings
             if (string.IsNullOrEmpty(template)) return template;
             if (values is null) throw new ArgumentNullException(nameof(values));
 
-            int i = 0;
-            return GenericPlaceholderRegex.Replace(template, _ =>
+            return ReplaceInOrder(template, values);
+        }
+
+        /// <summary>
+        /// Replaces placeholders with the values in order of appearance; those without a value are kept.
+        /// </summary>
+        private static string ReplaceInOrder(string template, params string[] values)
+        {
+            var result = new StringBuilder();
+            var next = 0;
+
+            foreach (var segment in TemplateParser.Parse(template))
             {
-                if (i < values.Length)
-                    return values[i++];
-                return _?.Value ?? string.Empty;
-            });
+                result.Append(segment.Name != null && next < values.Length ? values[next++] : segment.Text);
+            }
+
+            return result.ToString();
         }
 
         /// <summary>
         /// Replaces named placeholders in the template with values from a dictionary.
-        /// Supports fallback values in the form <c>{key:fallback}</c>.
+        /// Supports fallback values in the form <c>{key??fallback}</c>.
         /// </summary>
         /// <remarks>
         /// Returns the original template if it is null or empty.
@@ -206,15 +212,8 @@ namespace SmartStrings
         {
             if (string.IsNullOrEmpty(template)) return template;
 
-            return NamedPlaceholderRegex.Replace(template, match =>
-            {
-                var key = match.Groups[1].Value;
-                var fallback = match.Groups[2].Success ? match.Groups[2].Value : string.Empty;
-
-                return values.TryGetValue(key, out var value) && !string.IsNullOrEmpty(value)
-                    ? value
-                    : fallback;
-            });
+            return template.FillWithObjects(
+                key => values.TryGetValue(key, out var value) && !string.IsNullOrEmpty(value) ? value : null);
         }
 
         /// <summary>
@@ -373,7 +372,7 @@ namespace SmartStrings
         /// <summary>
         /// Reads the value of every placeholder and returns the names of those that cannot be satisfied.
         /// A placeholder is missing when the model has no such key, or when its value is null and
-        /// there is no fallback (text after ':' on an IFormattable property is a format, not a fallback).
+        /// the placeholder has no <c>??</c> fallback.
         /// </summary>
         private static List<string> ResolveStrict<T>(string template, T values, out Dictionary<string, object?> resolved)
         {
@@ -383,15 +382,16 @@ namespace SmartStrings
             var found = new Dictionary<string, object?>(StringComparer.Ordinal);
             var missing = new List<string>();
 
-            foreach (Match match in NamedPlaceholderRegex.Matches(template))
+            foreach (var segment in TemplateParser.Parse(template))
             {
-                var key = match.Groups[1].Value;
-                var (known, value, formattableType) = source(key);
-                var hasFallback = match.Groups[2].Success && !formattableType;
+                var key = segment.Name;
+                if (key == null) continue;
+
+                var (known, value) = source(key);
 
                 if (known && value != null)
                     found[key] = value;
-                else if ((!known || !hasFallback) && !missing.Contains(key))
+                else if ((!known || segment.Fallback == null) && !missing.Contains(key))
                     missing.Add(key);
             }
 
@@ -400,23 +400,16 @@ namespace SmartStrings
         }
 
         /// <summary>
-        /// Describes how a model answers for a key: whether it exists, its value,
-        /// and whether the property is declared with an IFormattable type.
+        /// Describes how a model answers for a key: whether it exists, and its value.
         /// </summary>
-        private static Func<string, (bool Known, object? Value, bool FormattableType)> AsStrictSource(object? values)
+        private static Func<string, (bool Known, object? Value)> AsStrictSource(object? values)
         {
             if (values is null)
-                return _ => (false, null, false);
+                return _ => (false, null);
 
             var entries = AsDictionaryEntries(values);
             if (entries != null)
-            {
-                return key =>
-                {
-                    var (known, value) = entries(key);
-                    return (known, value, false);
-                };
-            }
+                return entries;
 
             var type = values.GetType();
             if (type.IsPrimitive || values is string || values is IFormattable)
@@ -428,14 +421,7 @@ namespace SmartStrings
                 properties[prop.Name] = prop;
             }
 
-            return key =>
-            {
-                if (!properties.TryGetValue(key, out var prop))
-                    return (false, null, false);
-
-                var declared = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
-                return (true, prop.GetValue(values), typeof(IFormattable).IsAssignableFrom(declared));
-            };
+            return key => properties.TryGetValue(key, out var prop) ? (true, prop.GetValue(values)) : (false, (object?)null);
         }
 
         /// <summary>
@@ -481,43 +467,13 @@ namespace SmartStrings
 
         /// <summary>
         /// Replaces named placeholders in the template with values returned by a key lookup.
-        /// Supports format specifiers for IFormattable types (DateTime, decimal, etc.) in the form <c>{key:format}</c>.
-        /// For non-formattable types, the colon value is used as a fallback.
+        /// Formats use <c>{key:format}</c> and fallbacks <c>{key??fallback}</c>.
         /// </summary>
         private static string FillWithObjects(this string template, Func<string, object?> lookup, CultureInfo? culture = null)
         {
             if (string.IsNullOrEmpty(template)) return template;
 
-            var resolvedCulture = ResolveCulture(culture);
-
-            return NamedPlaceholderRegex.Replace(template, match =>
-            {
-                var key = match.Groups[1].Value;
-                var formatOrFallback = match.Groups[2].Success ? match.Groups[2].Value : string.Empty;
-
-                var value = lookup(key);
-                if (value != null)
-                {
-                    // Check if value implements IFormattable and has a format/fallback specified
-                    if (value is IFormattable formattable && !string.IsNullOrEmpty(formatOrFallback))
-                    {
-                        try
-                        {
-                            // Try to apply format - if it fails, treat as fallback
-                            return formattable.ToString(formatOrFallback, resolvedCulture);
-                        }
-                        catch
-                        {
-                            // Format string was invalid, use as fallback instead
-                            return formatOrFallback;
-                        }
-                    }
-                    return value.ToString() ?? string.Empty;
-                }
-
-                // Key not found or value is null, use fallback
-                return formatOrFallback;
-            });
+            return TemplateParser.Render(template, lookup, ResolveCulture(culture));
         }
     }
 

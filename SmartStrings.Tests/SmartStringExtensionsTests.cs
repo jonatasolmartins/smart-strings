@@ -60,7 +60,7 @@ public class SmartStringExtensionsTests : IDisposable
     [Fact]
     public void Fill_WithFallback_UsesFallbackWhenKeyIsMissing()
     {
-        var template = "Hi {name:User}, welcome!";
+        var template = "Hi {name??User}, welcome!";
         var result = template.Fill(new Dictionary<string, string?>());
 
         result.ShouldBe("Hi User, welcome!");
@@ -69,7 +69,7 @@ public class SmartStringExtensionsTests : IDisposable
     [Fact]
     public void Fill_WithNullValue_UsesFallback()
     {
-        var template = "Hi {name:Guest}";
+        var template = "Hi {name??Guest}";
         var result = template.Fill(new Dictionary<string, string?> { ["name"] = null });
 
         result.ShouldBe("Hi Guest");
@@ -101,7 +101,7 @@ public class SmartStringExtensionsTests : IDisposable
     [Fact]
     public void Fill_WithNullObject_ReplacesWithFallbacksOrEmpty()
     {
-        var template = "Hello {name:Guest}, welcome!";
+        var template = "Hello {name??Guest}, welcome!";
         object? nullValue = null;
         var result = template.Fill(nullValue!);
 
@@ -190,7 +190,7 @@ public class SmartStringExtensionsTests : IDisposable
     [Fact]
     public void Fill_WithStringAndFallback_UsesFallbackNotFormat()
     {
-        var template = "Hello {name:Guest}";
+        var template = "Hello {name??Guest}";
         var result = template.Fill(new { name = "John" });
 
         result.ShouldBe("Hello John");

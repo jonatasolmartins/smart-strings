@@ -44,7 +44,7 @@ namespace SmartStrings.Tests
         public void Should_Use_Fallback_When_Bound_Value_Is_Null()
         {
             var request = new Request { User = new User { FullName = null } };
-            const string template = "Welcome, {USERNAME:Guest}";
+            const string template = "Welcome, {USERNAME??Guest}";
 
             var result = template.Fill(request, map =>
             {
@@ -137,7 +137,7 @@ namespace SmartStrings.Tests
         public void Should_Use_Fallback_For_All_Placeholders()
         {
             var request = new Request { User = null };
-            const string template = "User: {USERNAME:unknown}, ID: {ID:0000}, Company: {COMPANY:n/a}";
+            const string template = "User: {USERNAME??unknown}, ID: {ID??0000}, Company: {COMPANY??n/a}";
 
             var result = template.Fill(request, map =>
             {
@@ -210,7 +210,7 @@ namespace SmartStrings.Tests
         [Fact]
         public void Fill_WithFallback_UsesFallbackWhenKeyIsMissing()
         {
-            var template = "Hi {name:User}, welcome!";
+            var template = "Hi {name??User}, welcome!";
             var result = TemplateString.Fill(template, new Dictionary<string, string?>());
 
             result.ShouldBe("Hi User, welcome!");
@@ -219,7 +219,7 @@ namespace SmartStrings.Tests
         [Fact]
         public void Fill_WithNullValue_UsesFallback()
         {
-            var template = "Hi {name:Guest}";
+            var template = "Hi {name??Guest}";
             var result = TemplateString.Fill(template, new Dictionary<string, string?> { ["name"] = null });
 
             result.ShouldBe("Hi Guest");
@@ -251,7 +251,7 @@ namespace SmartStrings.Tests
         [Fact]
         public void Fill_WithNullObject_ReplacesWithFallbacksOrEmpty()
         {
-            var template = "Hello {name:Guest}, welcome!";
+            var template = "Hello {name??Guest}, welcome!";
             object? nullValue = null;
             var result = TemplateString.Fill(template, nullValue!);
 

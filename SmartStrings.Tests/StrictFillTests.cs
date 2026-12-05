@@ -20,7 +20,7 @@ public class StrictFillTests
     [Fact]
     public void FillStrict_WithAllValues_FillsTemplate()
     {
-        var result = "Hi {name:Guest}".FillStrict(new Model { Name = "Ana" });
+        var result = "Hi {name??Guest}".FillStrict(new Model { Name = "Ana" });
 
         result.ShouldBe("Hi Ana");
     }
@@ -50,7 +50,7 @@ public class StrictFillTests
     [Fact]
     public void FillStrict_WithEmptyStringProperty_TreatsItAsValue()
     {
-        "[{name:Guest}]".FillStrict(new Model { Name = "" }).ShouldBe("[]");
+        "[{name??Guest}]".FillStrict(new Model { Name = "" }).ShouldBe("[]");
     }
 
     // Unknown placeholder: probably a typo, so a fallback does not save it
@@ -64,13 +64,13 @@ public class StrictFillTests
     [Fact]
     public void FillStrict_WithUnknownPlaceholderAndFallback_Throws()
     {
-        MissingKeys("Hi {nmae:Guest}", new Model { Name = "Ana" }).ShouldBe(new[] { "nmae" });
+        MissingKeys("Hi {nmae??Guest}", new Model { Name = "Ana" }).ShouldBe(new[] { "nmae" });
     }
 
     [Fact]
     public void FillStrict_WithKeyMissingFromDictionary_Throws()
     {
-        MissingKeys("Hi {name:Guest}", new Dictionary<string, string?>()).ShouldBe(new[] { "name" });
+        MissingKeys("Hi {name??Guest}", new Dictionary<string, string?>()).ShouldBe(new[] { "name" });
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public class StrictFillTests
     [Fact]
     public void FillStrict_WithNullValueAndFallback_UsesFallback()
     {
-        "Hi {name:Guest}".FillStrict(new Model()).ShouldBe("Hi Guest");
+        "Hi {name??Guest}".FillStrict(new Model()).ShouldBe("Hi Guest");
     }
 
     [Fact]

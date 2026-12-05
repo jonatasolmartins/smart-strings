@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Text.RegularExpressions;
 
 namespace SmartStrings
 {
@@ -14,13 +13,15 @@ namespace SmartStrings
     {
         private readonly string _template;
 
+        private readonly TemplateSegment[] _placeholders;
+
         private SmartTemplate(string template)
         {
             _template = template;
+            _placeholders = TemplateParser.Parse(template).Where(segment => segment.Name != null).ToArray();
 
-            var names = SmartStringExtensions.NamedPlaceholderRegex.Matches(template)
-                .Cast<Match>()
-                .Select(match => match.Groups[1].Value)
+            var names = _placeholders
+                .Select(segment => segment.Name!)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
@@ -33,6 +34,7 @@ namespace SmartStrings
         public IReadOnlyList<string> Placeholders { get; }
 
         /// <exception cref="ArgumentNullException">The template is null.</exception>
+        /// <exception cref="FormatException">A placeholder is malformed.</exception>
         public static SmartTemplate Parse(string template) =>
             new SmartTemplate(template ?? throw new ArgumentNullException(nameof(template)));
 
@@ -41,6 +43,7 @@ namespace SmartStrings
         /// </summary>
         /// <exception cref="MissingPlaceholderValuesException">Some placeholders have no property.</exception>
         /// <exception cref="ArgumentException">The type is a dictionary or a single value.</exception>
+        /// <exception cref="FormatException">A format is used on a property that cannot be formatted.</exception>
         public void Validate<T>()
         {
             var type = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
@@ -51,13 +54,23 @@ namespace SmartStrings
             // An interface does not list the properties of the interfaces it extends.
             var types = type.IsInterface ? new[] { type }.Concat(type.GetInterfaces()) : new[] { type };
 
-            var properties = new HashSet<string>(
-                types.SelectMany(SmartStringExtensions.GetReadableProperties).Select(prop => prop.Name),
-                StringComparer.OrdinalIgnoreCase);
+            var properties = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
+            foreach (var prop in types.SelectMany(SmartStringExtensions.GetReadableProperties))
+            {
+                properties[prop.Name] = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
+            }
 
-            var missing = Placeholders.Where(name => !properties.Contains(name)).ToList();
+            var missing = Placeholders.Where(name => !properties.ContainsKey(name)).ToList();
             if (missing.Count > 0)
                 throw new MissingPlaceholderValuesException(missing);
+
+            foreach (var placeholder in _placeholders.Where(segment => segment.Format != null))
+            {
+                // Only sealed and value types are certain: a value of another declared type may be formattable.
+                var declared = properties[placeholder.Name!];
+                if ((declared.IsSealed || declared.IsValueType) && !typeof(IFormattable).IsAssignableFrom(declared))
+                    throw TemplateParser.FormatNotSupported(placeholder.Name!, placeholder.Format!);
+            }
         }
 
         /// <summary>Same rules as the <c>Fill</c> extension method.</summary>
