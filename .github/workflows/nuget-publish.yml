@@ -4,9 +4,13 @@ on:
   pull_request:
     branches:
       - master
+      - v3
+      - 'release/2.x'
   push:
     branches:
       - master
+      - v3
+      - 'release/2.x'
     tags:
       - 'v*'
 
@@ -93,4 +97,8 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "SmartStrings $GITHUB_REF_NAME" --notes-file "RELEASE-NOTES-$GITHUB_REF_NAME.md"
+        # A version with a suffix, such as v3.0.0-preview.1, is marked as a pre-release.
+        run: |
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "SmartStrings $GITHUB_REF_NAME" --notes-file "RELEASE-NOTES-$GITHUB_REF_NAME.md" "${flags[@]}"

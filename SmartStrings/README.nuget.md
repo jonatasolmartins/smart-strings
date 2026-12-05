@@ -7,140 +7,65 @@ Keep text such as URLs, messages and labels out of your code. Put a template in 
 ```csharp
 using SmartStrings;
 
-var template = "Hello {name}, your {plan:Free} plan renews on {renewal:yyyy-MM-dd}.";
+var template = "Hello {user.name}, your {plan??Free} plan renews on {renewal:yyyy-MM-dd}.";
 
-var message = template.Fill(new { name = "Ana", renewal = new DateTime(2026, 1, 15) });
+var message = template.Fill(new { user = new { name = "Ana" }, renewal = new DateTime(2026, 1, 15) });
 // "Hello Ana, your Free plan renews on 2026-01-15."
 ```
+
+> This describes **3.0.0 preview**, which has breaking changes. Upgrading from 2.x? Read the [migration guide](https://github.com/jonatasolmartins/smart-strings/blob/v3.0.0-preview.1/MIGRATION-3.0.md).
 
 ## Installation
 
 ```bash
-dotnet add package SmartStrings
+dotnet add package SmartStrings --prerelease
 ```
 
-[nuget.org](https://www.nuget.org/packages/SmartStrings) is the primary feed. The package is also published to GitHub Packages, which requires a personal access token (classic) with `read:packages`, even though the package is public. See [GitHub's NuGet registry documentation](https://docs.github.com/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry).
+Without `--prerelease` you get the latest stable 2.x.
 
-## Filling templates
+## Template syntax
 
-### From an object
+| Syntax | Meaning |
+|---|---|
+| `{name}` | a value |
+| `{user.name}` | a nested property or dictionary key |
+| `{name??Guest}` | fallback when the value is missing or `null` |
+| `{total:C2}` | [.NET format string](https://learn.microsoft.com/dotnet/standard/base-types/formatting-types) |
+| `{name,-10}` | alignment, as in C# (up to 9999) |
+| `{total,8:C2??-}` | all together |
+| `{{name}}` | the text `{name}` |
 
-Placeholders match public properties, ignoring case.
+A placeholder exists only when a name is attached to `{`. Other braces are ordinary text, so JSON needs no escaping:
 
 ```csharp
-"Welcome {name}, your ID is {id}.".Fill(new { Name = "Lucas", Id = 12345 });
-// "Welcome Lucas, your ID is 12345."
+"""{"user": "{name}"}""".Fill(new { name = "Ana" });
+// {"user": "Ana"}
 ```
 
-### From a dictionary
+Malformed placeholders, such as `{user-id}`, `{name` or `{ name }`, throw `FormatException`.
+
+## Filling
 
 ```csharp
-"Hi {name}, you're on the {plan} plan.".Fill(new Dictionary<string, string?>
-{
-    ["name"] = "Carla",
-    ["plan"] = "Standard"
-});
-// "Hi Carla, you're on the Standard plan."
-```
+// Objects and dictionaries: names ignore case
+"Hi {name}".Fill(new { Name = "Ana" });
+"Hi {name}".Fill(new Dictionary<string, string?> { ["Name"] = "Ana" });
 
-Key matching follows the dictionary's own comparer.
-
-### From values
-
-A single value replaces the first placeholder. Several strings replace placeholders in order of appearance.
-
-```csharp
+// A single value: the template has one placeholder name
 "Welcome, {user}!".Fill("Alice");
-// "Welcome, Alice!"
 
-"Hello {name}, your {plan} plan is active.".Fill("Joe", "Gold");
-// "Hello Joe, your Gold plan is active."
+// Several strings: numeric placeholders, by index
+"{1}, your plan is {0}".Fill("Gold", "Joe");   // "Joe, your plan is Gold"
+
+// Computed values
+"{total}".Fill(order, map => map.Bind("total", o => o.Price * o.Quantity));
 ```
 
-### From nested models
-
-Use `map` to bind placeholders to nested or computed values. Top-level properties are still matched automatically.
-
-```csharp
-var card = new Card { User = new User { Name = "Brian", Company = "SmartCo" } };
-
-"Welcome {NAME} from {COMPANY}".Fill(card, map =>
-{
-    map.Bind("NAME", c => c.User.Name);
-    map.Bind("COMPANY", c => c.User.Company);
-});
-// "Welcome Brian from SmartCo"
-```
-
-### Without extension syntax
-
-`TemplateString.Fill` offers the same overloads as static methods.
-
-```csharp
-TemplateString.Fill("Hello {name}", new { name = "Joana" });
-```
-
-## Fallbacks and formats
-
-The text after `:` depends on the value:
-
-| Placeholder | Value | Result |
-|---|---|---|
-| `{name:Guest}` | missing or `null` | `Guest` |
-| `{name:Guest}` | `"Ana"` | `Ana` |
-| `{date:yyyy-MM-dd}` | a `DateTime` | the formatted date |
-| `{count:N0}` | `1234567` | `1,234,567` (in `en-US`) |
-
-For numbers, dates and other `IFormattable` values it is a [.NET format string](https://learn.microsoft.com/dotnet/standard/base-types/formatting-types). Otherwise it is a fallback.
-
-### URLs from configuration
-
-Values are inserted as they are, so encode anything that comes from user input.
-
-```csharp
-var template = "https://api.company.com/v{version}/orders?date={date:yyyy-MM-dd}&q={query}";
-
-template.Fill(new
-{
-    version = 2,
-    date = new DateTime(2025, 12, 17),
-    query = Uri.EscapeDataString("books & games")
-});
-// "https://api.company.com/v2/orders?date=2025-12-17&q=books%20%26%20games"
-```
-
-## Culture
-
-Formats use the thread's current culture unless you choose another one.
-
-```csharp
-"{price:C2}".Fill(new { price = 29.99m }, new CultureInfo("en-US")); // "$29.99"
-"{price:C2}".Fill(new { price = 29.99m }, new CultureInfo("pt-BR")); // "R$ 29,99"
-```
-
-### Dependency injection (.NET 8+)
-
-```csharp
-builder.Services.AddSmartStrings("en-US");
-
-// or from configuration
-builder.Services.AddSmartStrings(builder.Configuration.GetSection("SmartStrings"));
-```
-
-```json
-{
-  "SmartStrings": {
-    "DefaultCulture": "en-US",
-    "InheritThreadCulture": true
-  }
-}
-```
-
-The culture is resolved in this order: the one passed to `Fill`, then `DefaultCulture`, then the thread culture (or the invariant culture when `InheritThreadCulture` is `false`). These settings are global to the process.
+`TemplateString` offers the same operations as static methods.
 
 ## Strict filling
 
-`Fill` is tolerant: a placeholder without a value becomes empty. `FillStrict` throws instead, listing every problem at once.
+`Fill` turns a value that is missing into the fallback or an empty string. `FillStrict` throws instead, listing every problem:
 
 ```csharp
 try
@@ -153,53 +78,90 @@ catch (MissingPlaceholderValuesException ex)
 }
 ```
 
-`TryFill` reports the same problems without an exception, and also accepts a culture:
-
-```csharp
-if (!"Total: {total:C2}".TryFill(new { }, new CultureInfo("en-US"), out var result, out var missing))
-{
-    // result is null, missing contains "total"
-}
-```
-
-Strict filling works with objects and dictionaries:
-
 | Situation | Result |
 |---|---|
-| The model or dictionary has no such key | error, even with a fallback |
+| The model or dictionary has no such name | error, even with a fallback |
 | The value is `null` and there is a fallback | the fallback is used |
 | The value is `null` and there is no fallback | error |
-| A `null` `IFormattable` property, such as `{price:C2}` | error, because the text is a format |
+
+`TryFill` returns `false` and the missing names instead of throwing. A malformed template or an invalid format still throws `FormatException`.
 
 ## Reusable templates
 
-`SmartTemplate` parses a template once. `Validate<T>` catches a misspelled placeholder at startup, before the template is used.
+`SmartTemplate` parses a template once. `Validate<T>` catches mistakes at startup.
 
 ```csharp
 var orders = SmartTemplate.Parse("/users/{userId}/orders?date={date:yyyy-MM-dd}");
 
 orders.Placeholders;             // "userId", "date"
-orders.Validate<OrderRequest>(); // throws if OrderRequest lacks one of them
+orders.Validate<OrderRequest>(); // unknown names, or formats on values that cannot be formatted
 
 var url = orders.FillStrict(new OrderRequest { UserId = 7, Date = new DateTime(2026, 1, 15) });
 // "/users/7/orders?date=2026-01-15"
 ```
 
-`Validate<T>` checks that the properties exist on `T`, not that they will have values or that formats are valid. A derived instance may have properties that `Validate<T>` does not see.
+`Validate<T>` checks the declared type: it cannot tell whether values will be present or formats are valid, and does not see members of derived types.
+
+## Culture
+
+Extension methods and `SmartTemplate` use the culture you pass, or the thread culture.
+
+```csharp
+"{price:C2}".Fill(new { price = 29.99m }, new CultureInfo("en-US")); // "$29.99"
+```
+
+For one configured culture, use `ISmartFormatter`:
+
+```csharp
+var formatter = new SmartFormatter(new CultureInfo("pt-BR"));
+
+// or with dependency injection (.NET 8+); the first registration wins
+builder.Services.AddSmartFormatter(options => options.DefaultCulture = new CultureInfo("pt-BR"));
+builder.Services.AddSmartFormatter(builder.Configuration.GetSection("SmartStrings"));
+```
+
+```json
+{
+  "SmartStrings": {
+    "DefaultCulture": "pt-BR"
+  }
+}
+```
+
+Only `ISmartFormatter` uses the configured culture. Without one, it uses the thread culture of each call.
+
+## Encoding
+
+Encoders apply to values only, never to the template text or fallbacks.
+
+```csharp
+"https://api.com/search?q={query}".Fill(new { query = "books & games" }, Encoders.Url);
+// "https://api.com/search?q=books%20%26%20games"
+
+"<p>Hi {name}</p>".Fill(new { name = "<b>" }, Encoders.Html);
+// "<p>Hi &lt;b&gt;</p>"
+
+var custom = new TemplateEncoder(value => value.Replace("'", "''"));
+```
+
+- `Encoders.Url` encodes **one component**. Do not use it on a value that is a whole URL.
+- In URLs with numbers or dates, pass `CultureInfo.InvariantCulture` or use fixed formats.
+- `Encoders.Html` is for text and quoted attributes. It does not make values safe inside `<script>`, CSS or `href`.
 
 ## Behavior to know about
 
-- With `Fill`, a placeholder with no value and no fallback becomes an empty string. Use `FillStrict` to get an error instead.
-- A format on a missing value is treated as a fallback: `{price:C2}` without a price yields `C2`.
-- Braces cannot be escaped.
-- Named placeholders accept letters, digits and underscores. Other text, such as `{user-id}` or `{ name }`, stays in the output, and strict filling does not report it. Nested paths such as `{User.Name}` are not supported; use `map`.
+- A template can read **any public property** reachable from the model, such as `{user.passwordHash}`. If end users edit templates, pass an object made for the template, not your entity.
+- There is no way yet to write a value between literal braces, such as `{Ana}`. `{{name}}` writes `{name}`.
+- Text where a word is attached to a brace, such as `a{color:red}`, is a placeholder. Write `a{{color:red}}`.
+- A fallback or format cannot contain braces.
+- Passing a literal `null` as the culture is ambiguous: omit it or write `(CultureInfo?)null`.
 
 ## Compatibility
 
 | Target | Includes |
 |---|---|
-| `netstandard2.0` (.NET Framework 4.6.1+, .NET Core 2.0+) | templating |
-| `net8.0` and later | templating and dependency injection |
+| `netstandard2.0` (.NET Framework 4.6.1+, .NET Core 2.0+) | templating and `SmartFormatter` |
+| `net8.0` and later | the above and dependency injection |
 
 ## Source and license
 
