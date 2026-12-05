@@ -244,7 +244,7 @@ namespace SmartStrings.Tests
         {
             string? template = null;
 
-            var act = TemplateString.Fill(template, "value");
+            var act = TemplateString.Fill(template!, "value");
             act.ShouldBeNull();
         }
 
