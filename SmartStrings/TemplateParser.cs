@@ -39,7 +39,7 @@ namespace SmartStrings
     /// Reads templates. Braces form a placeholder only when a name is attached to the opening brace:
     /// <c>{name,alignment:format??fallback}</c>, where only the name is required and may be a path such as
     /// <c>User.Name</c>.
-    /// <c>{{name}}</c> writes the text <c>{name}</c>. Other braces are ordinary text.
+    /// <c>{{name}}</c> writes the text <c>{name}</c>, whatever follows the name. Other braces are ordinary text.
     /// </summary>
     internal static class TemplateParser
     {
@@ -50,6 +50,8 @@ namespace SmartStrings
         private static readonly Regex ContentRegex = new Regex(
             @"\A(?<name>\w+(?:\.\w+)*)(?:[ \t]*,[ \t]*(?<alignment>-?\d+))?(?::(?<format>.*?))?(?:\?\?(?<fallback>.*))?\z",
             RegexOptions.Compiled | RegexOptions.Singleline);
+
+        private static readonly char[] BracesAndLineBreaks = { '{', '}', '\r', '\n' };
 
         /// <exception cref="FormatException">A placeholder is malformed.</exception>
         public static List<TemplateSegment> Parse(string template)
@@ -75,10 +77,10 @@ namespace SmartStrings
                 {
                     if (IsNameAt(template, i + 2))
                     {
-                        // Escaped placeholder: {{name}} is written as {name}.
+                        // Escaped text: {{name}} is written as {name}. The content is not validated.
                         var end = template.IndexOf("}}", i + 2, StringComparison.Ordinal);
                         var content = end < 0 ? null : template.Substring(i + 2, end - i - 2);
-                        if (content == null || !IsValidContent(content))
+                        if (content == null || content.IndexOfAny(BracesAndLineBreaks) >= 0)
                             throw Malformed(template, i);
 
                         literal.Append('{').Append(content).Append('}');

@@ -47,6 +47,7 @@ Without `--prerelease` you get the latest stable 2.x.
 | `{name,-10}` | alignment, as in C# (up to 9999) |
 | `{total,8:C2??-}` | all together |
 | `{{name}}` | the text `{name}` |
+| `{{user-id}}` | the text `{user-id}` |
 
 A placeholder exists only when a name is attached to `{`. Other braces are ordinary text, so JSON needs no escaping:
 
@@ -55,7 +56,7 @@ A placeholder exists only when a name is attached to `{`. Other braces are ordin
 // {"user": "Ana"}
 ```
 
-Malformed placeholders, such as `{user-id}`, `{name` or `{ name }`, throw `FormatException`.
+Malformed placeholders, such as `{user-id}`, `{name` or `{ name }`, throw `FormatException`. To keep one as text, double the braces: `{{user-id}}`. The content is not validated, but it cannot contain braces or line breaks.
 
 ## Filling
 
