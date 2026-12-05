@@ -3,21 +3,8 @@ using System;
 
 namespace SmartStrings.Tests;
 
-[Collection(GlobalOptionsCollection.Name)]
-public class SmartStringExtensionsTests : IDisposable
+public class SmartStringExtensionsTests
 {
-    public SmartStringExtensionsTests()
-    {
-        // Reset global options before each test
-        SmartStringExtensions.ConfigureDefaults(new SmartStringsOptions());
-    }
-
-    public void Dispose()
-    {
-        // Reset global options after each test
-        SmartStringExtensions.ConfigureDefaults(new SmartStringsOptions());
-    }
-    
     [Fact]
     public void Fill_WithSinglePlaceholder_ReplacesCorrectly()
     {

@@ -87,7 +87,7 @@ namespace SmartStrings
         /// </remarks>
         /// <param name="template">The template string containing named or positional placeholders.</param>
         /// <param name="values">A value or object whose data is used to fill the template.</param>
-        /// <param name="culture">The culture to use for formatting. If null, uses configured culture or Thread.CurrentCulture.</param>
+        /// <param name="culture">The culture to use for formatting. If null, uses the thread culture.</param>
         /// <returns>The filled string with placeholders replaced accordingly.</returns>
         public static string Fill<T>(string template, T values, CultureInfo culture) =>
             SmartStringExtensions.Fill(template, values, culture);
@@ -97,6 +97,10 @@ namespace SmartStrings
         /// </summary>
         public static string Fill<T>(string template, T model, Action<TemplateMap<T>> map) =>
             SmartStringExtensions.Fill(template, model, map);
+
+        /// <summary>Static form of the <c>map</c> overload with a culture.</summary>
+        public static string Fill<T>(string template, T model, Action<TemplateMap<T>> map, CultureInfo? culture) =>
+            SmartStringExtensions.Fill(template, model, map, culture);
 
         /// <summary>Static form of the <c>FillStrict</c> extension method.</summary>
         public static string FillStrict<T>(string template, T values, CultureInfo? culture = null) =>
@@ -116,38 +120,9 @@ namespace SmartStrings
     public static class SmartStringExtensions
     {
         /// <summary>
-        /// Global configuration options for SmartStrings.
+        /// The given culture, or the thread culture.
         /// </summary>
-        internal static SmartStringsOptions GlobalOptions { get; private set; } = new SmartStringsOptions();
-
-        /// <summary>
-        /// Configures global defaults for SmartStrings. Used internally by DI extensions.
-        /// </summary>
-        /// <param name="options">The options to apply globally.</param>
-        internal static void ConfigureDefaults(SmartStringsOptions options)
-        {
-            GlobalOptions = options ?? new SmartStringsOptions();
-        }
-
-        /// <summary>
-        /// Resolves the culture to use for formatting based on configuration and parameters.
-        /// </summary>
-        /// <param name="explicitCulture">Explicitly provided culture (highest priority).</param>
-        /// <returns>The culture to use for formatting.</returns>
-        private static CultureInfo ResolveCulture(CultureInfo? explicitCulture)
-        {
-            // Priority: explicit > configured > Thread.CurrentCulture > InvariantCulture
-            if (explicitCulture != null)
-                return explicitCulture;
-
-            if (GlobalOptions.DefaultCulture != null)
-                return GlobalOptions.DefaultCulture;
-
-            if (GlobalOptions.InheritThreadCulture)
-                return CultureInfo.CurrentCulture;
-
-            return CultureInfo.InvariantCulture;
-        }
+        private static CultureInfo ResolveCulture(CultureInfo? culture) => culture ?? CultureInfo.CurrentCulture;
 
         /// <summary>
         /// Fills a template that has a single placeholder name with the value.
@@ -271,7 +246,7 @@ namespace SmartStrings
         /// </remarks>
         /// <param name="template">The template string containing named or positional placeholders.</param>
         /// <param name="values">A value or object whose data is used to fill the template.</param>
-        /// <param name="culture">The culture to use for formatting. If null, uses configured culture or Thread.CurrentCulture.</param>
+        /// <param name="culture">The culture to use for formatting. If null, uses the thread culture.</param>
         /// <returns>The filled string with placeholders replaced accordingly.</returns>
         public static string Fill<T>(this string template, T values, CultureInfo? culture)
         {
@@ -460,7 +435,13 @@ namespace SmartStrings
         /// <summary>
         /// Fills a template using the flat properties of a model, allowing custom overrides for nested or formatted values.
         /// </summary>
-        public static string Fill<T>(this string template, T model, Action<TemplateMap<T>> map)
+        public static string Fill<T>(this string template, T model, Action<TemplateMap<T>> map) =>
+            template.Fill(model, map, null);
+
+        /// <summary>
+        /// Same as the <c>map</c> overload, formatting with the given culture.
+        /// </summary>
+        public static string Fill<T>(this string template, T model, Action<TemplateMap<T>> map, CultureInfo? culture)
         {
             if (template is null) throw new ArgumentNullException(nameof(template));
 
@@ -485,7 +466,7 @@ namespace SmartStrings
 
                 var declared = properties.TryGetValue(key, out var property) ? property.PropertyType : null;
                 return (true, value, declared);
-            }));
+            }), culture);
         }
 
         /// <summary>
