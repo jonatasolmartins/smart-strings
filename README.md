@@ -26,15 +26,13 @@ var message = template.Fill(new { user = new { name = "Ana" }, renewal = new Dat
 // "Hello Ana, your Free plan renews on 2026-01-15."
 ```
 
-> This describes **3.0.0 preview**, which has breaking changes. Upgrading from 2.x? Read the [migration guide](./MIGRATION-3.0.md).
+> This describes **3.0**, which has breaking changes. Upgrading from 2.x? Read the [migration guide](./MIGRATION-3.0.md).
 
 ## Installation
 
 ```bash
-dotnet add package SmartStrings --prerelease
+dotnet add package SmartStrings
 ```
-
-Without `--prerelease` you get the latest stable 2.x.
 
 ## Template syntax
 

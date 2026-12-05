@@ -9,7 +9,7 @@
     <NoWarn>$(NoWarn);1591</NoWarn>
 
     <PackageId>SmartStrings</PackageId>
-    <Version>3.0.0-preview.1</Version>
+    <Version>3.0.0</Version>
     
     <Authors>Jonatas Olziris Martins</Authors>
     <Company>Jonatas Olziris Martins</Company>
