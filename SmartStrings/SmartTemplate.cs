@@ -70,6 +70,24 @@ namespace SmartStrings
         public string Fill<T>(T values, CultureInfo? culture = null) =>
             SmartStringExtensions.Fill<T>(_template, values, culture);
 
+        public string Fill<T>(T values, TemplateEncoder encoder) =>
+            _template.Fill(values, encoder);
+
+        public string Fill<T>(T values, CultureInfo? culture, TemplateEncoder encoder) =>
+            _template.Fill(values, culture, encoder);
+
+        public string FillStrict<T>(T values, TemplateEncoder encoder) =>
+            _template.FillStrict(values, encoder);
+
+        public string FillStrict<T>(T values, CultureInfo? culture, TemplateEncoder encoder) =>
+            _template.FillStrict(values, culture, encoder);
+
+        public bool TryFill<T>(T values, TemplateEncoder encoder, out string? result, out IReadOnlyList<string> missing) =>
+            _template.TryFill(values, encoder, out result, out missing);
+
+        public bool TryFill<T>(T values, CultureInfo? culture, TemplateEncoder encoder, out string? result, out IReadOnlyList<string> missing) =>
+            _template.TryFill(values, culture, encoder, out result, out missing);
+
         /// <summary>Same rules as the <c>FillStrict</c> extension method.</summary>
         public string FillStrict<T>(T values, CultureInfo? culture = null) =>
             _template.FillStrict(values, culture);

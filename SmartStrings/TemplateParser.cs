@@ -130,7 +130,8 @@ namespace SmartStrings
         /// <summary>
         /// Writes the segments, taking each placeholder value from the lookup.
         /// </summary>
-        public static string Render(string template, Func<string, object?> lookup, CultureInfo culture)
+        public static string Render(
+            string template, Func<string, object?> lookup, CultureInfo culture, TemplateEncoder? encoder = null)
         {
             var result = new StringBuilder();
 
@@ -142,7 +143,13 @@ namespace SmartStrings
                     continue;
                 }
 
-                var text = ValueText(segment, lookup(segment.Name), culture);
+                var value = lookup(segment.Name);
+                var text = ValueText(segment, value, culture);
+
+                // Only values are encoded: the fallback is part of the template.
+                if (value != null && encoder != null)
+                    text = encoder.Encode(text);
+
                 result.Append(segment.Alignment < 0 ? text.PadRight(-segment.Alignment) : text.PadLeft(segment.Alignment));
             }
 

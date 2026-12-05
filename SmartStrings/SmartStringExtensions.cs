@@ -102,6 +102,24 @@ namespace SmartStrings
         public static string Fill<T>(string template, T model, Action<TemplateMap<T>> map, CultureInfo? culture) =>
             SmartStringExtensions.Fill(template, model, map, culture);
 
+        public static string Fill<T>(string template, T values, TemplateEncoder encoder) =>
+            SmartStringExtensions.Fill(template, values, encoder);
+
+        public static string Fill<T>(string template, T values, CultureInfo? culture, TemplateEncoder encoder) =>
+            SmartStringExtensions.Fill(template, values, culture, encoder);
+
+        public static string FillStrict<T>(string template, T values, TemplateEncoder encoder) =>
+            SmartStringExtensions.FillStrict(template, values, encoder);
+
+        public static string FillStrict<T>(string template, T values, CultureInfo? culture, TemplateEncoder encoder) =>
+            SmartStringExtensions.FillStrict(template, values, culture, encoder);
+
+        public static bool TryFill<T>(string template, T values, TemplateEncoder encoder, out string? result, out IReadOnlyList<string> missing) =>
+            SmartStringExtensions.TryFill(template, values, encoder, out result, out missing);
+
+        public static bool TryFill<T>(string template, T values, CultureInfo? culture, TemplateEncoder encoder, out string? result, out IReadOnlyList<string> missing) =>
+            SmartStringExtensions.TryFill(template, values, culture, encoder, out result, out missing);
+
         /// <summary>Static form of the <c>FillStrict</c> extension method.</summary>
         public static string FillStrict<T>(string template, T values, CultureInfo? culture = null) =>
             SmartStringExtensions.FillStrict(template, values, culture);
@@ -135,7 +153,7 @@ namespace SmartStrings
         /// <returns>The filled string.</returns>
         public static string Fill(this string template, string value)
         {
-            return FillSingle(template, value, null);
+            return FillSingle(template, value, null, null);
         }
 
         /// <summary>
@@ -174,7 +192,7 @@ namespace SmartStrings
         /// <summary>
         /// Fills a template that has a single placeholder name with one value.
         /// </summary>
-        private static string FillSingle(string template, object? value, CultureInfo? culture)
+        private static string FillSingle(string template, object? value, CultureInfo? culture, TemplateEncoder? encoder)
         {
             if (template is null) throw new ArgumentNullException(nameof(template));
 
@@ -186,7 +204,7 @@ namespace SmartStrings
                 throw new ArgumentException(
                     "A single value needs a template with exactly one placeholder name, or only {0}.", nameof(template));
 
-            return TemplateParser.Render(template, _ => value, ResolveCulture(culture));
+            return TemplateParser.Render(template, _ => value, ResolveCulture(culture), encoder);
         }
 
         private static IEnumerable<string> PlaceholderNames(string template)
@@ -248,28 +266,31 @@ namespace SmartStrings
         /// <param name="values">A value or object whose data is used to fill the template.</param>
         /// <param name="culture">The culture to use for formatting. If null, uses the thread culture.</param>
         /// <returns>The filled string with placeholders replaced accordingly.</returns>
-        public static string Fill<T>(this string template, T values, CultureInfo? culture)
+        public static string Fill<T>(this string template, T values, CultureInfo? culture) =>
+            FillCore(template, values, culture, null);
+
+        private static string FillCore<T>(string template, T values, CultureInfo? culture, TemplateEncoder? encoder)
         {
 
             if (template is null) throw new ArgumentNullException(nameof(template));
 
             if (values is null)
-                return template.FillWithObjects(_ => null, culture);
+                return template.FillWithObjects(_ => null, culture, encoder);
 
             // Dictionaries are looked up by key; they must be checked before reading properties.
             var entries = AsDictionaryEntries(values);
             if (entries != null)
-                return template.FillWithObjects(PathLookup(EntrySource(entries)), culture);
+                return template.FillWithObjects(PathLookup(EntrySource(entries)), culture, encoder);
 
             // The runtime type is used so that a model declared as object (or a base type) is read correctly.
             var type = values.GetType();
 
             if (type.IsPrimitive || values is string || values is IFormattable)
             {
-                return FillSingle(template, values, culture);
+                return FillSingle(template, values, culture, encoder);
             }
 
-            return template.FillWithObjects(PathLookup(PropertySource(values)), culture);
+            return template.FillWithObjects(PathLookup(PropertySource(values)), culture, encoder);
         }
 
         /// <summary>
@@ -332,30 +353,38 @@ namespace SmartStrings
         /// <exception cref="ArgumentNullException">The template is null.</exception>
         /// <exception cref="MissingPlaceholderValuesException">One or more placeholders have no value.</exception>
         /// <exception cref="ArgumentException">The value is a single value rather than an object or dictionary.</exception>
-        public static string FillStrict<T>(this string template, T values, CultureInfo? culture = null)
+        public static string FillStrict<T>(this string template, T values, CultureInfo? culture = null) =>
+            FillStrictCore(template, values, culture, null);
+
+        private static string FillStrictCore<T>(string template, T values, CultureInfo? culture, TemplateEncoder? encoder)
         {
             var missing = ResolveStrict(template, values, out var resolved);
             if (missing.Count > 0)
                 throw new MissingPlaceholderValuesException(missing);
 
-            return template.FillWithObjects(key => resolved.TryGetValue(key, out var value) ? value : null, culture);
+            return template.FillWithObjects(key => resolved.TryGetValue(key, out var value) ? value : null, culture, encoder);
         }
 
         /// <summary>
-        /// Same rules as <see cref="FillStrict{T}"/>, reporting the missing placeholders instead of throwing.
+        /// Same rules as <see cref="FillStrict{T}(string, T, CultureInfo?)"/>, reporting the missing placeholders instead of throwing.
         /// </summary>
         public static bool TryFill<T>(this string template, T values, out string? result, out IReadOnlyList<string> missing) =>
-            template.TryFill(values, null, out result, out missing);
+            template.TryFill(values, (CultureInfo?)null, out result, out missing);
 
         /// <summary>
         /// Same as <see cref="TryFill{T}(string, T, out string?, out IReadOnlyList{string})"/>, formatting with
         /// the given culture. A null culture uses the configured or thread culture.
         /// </summary>
-        public static bool TryFill<T>(this string template, T values, CultureInfo? culture, out string? result, out IReadOnlyList<string> missing)
+        public static bool TryFill<T>(this string template, T values, CultureInfo? culture, out string? result, out IReadOnlyList<string> missing) =>
+            TryFillCore(template, values, culture, null, out result, out missing);
+
+        private static bool TryFillCore<T>(
+            string template, T values, CultureInfo? culture, TemplateEncoder? encoder,
+            out string? result, out IReadOnlyList<string> missing)
         {
             missing = ResolveStrict(template, values, out var resolved);
             result = missing.Count == 0
-                ? template.FillWithObjects(key => resolved.TryGetValue(key, out var value) ? value : null, culture)
+                ? template.FillWithObjects(key => resolved.TryGetValue(key, out var value) ? value : null, culture, encoder)
                 : null;
 
             return result != null;
@@ -469,6 +498,24 @@ namespace SmartStrings
             }), culture);
         }
 
+        public static string Fill<T>(this string template, T values, TemplateEncoder encoder) =>
+            FillCore(template, values, null, encoder ?? throw new ArgumentNullException(nameof(encoder)));
+
+        public static string Fill<T>(this string template, T values, CultureInfo? culture, TemplateEncoder encoder) =>
+            FillCore(template, values, culture, encoder ?? throw new ArgumentNullException(nameof(encoder)));
+
+        public static string FillStrict<T>(this string template, T values, TemplateEncoder encoder) =>
+            FillStrictCore(template, values, null, encoder ?? throw new ArgumentNullException(nameof(encoder)));
+
+        public static string FillStrict<T>(this string template, T values, CultureInfo? culture, TemplateEncoder encoder) =>
+            FillStrictCore(template, values, culture, encoder ?? throw new ArgumentNullException(nameof(encoder)));
+
+        public static bool TryFill<T>(this string template, T values, TemplateEncoder encoder, out string? result, out IReadOnlyList<string> missing) =>
+            TryFillCore(template, values, null, encoder ?? throw new ArgumentNullException(nameof(encoder)), out result, out missing);
+
+        public static bool TryFill<T>(this string template, T values, CultureInfo? culture, TemplateEncoder encoder, out string? result, out IReadOnlyList<string> missing) =>
+            TryFillCore(template, values, culture, encoder ?? throw new ArgumentNullException(nameof(encoder)), out result, out missing);
+
         /// <summary>
         /// Extracts public instance property values from the model into a dictionary.
         /// </summary>
@@ -489,11 +536,12 @@ namespace SmartStrings
         /// Replaces named placeholders in the template with values returned by a key lookup.
         /// Formats use <c>{key:format}</c> and fallbacks <c>{key??fallback}</c>.
         /// </summary>
-        private static string FillWithObjects(this string template, Func<string, object?> lookup, CultureInfo? culture = null)
+        private static string FillWithObjects(
+            this string template, Func<string, object?> lookup, CultureInfo? culture = null, TemplateEncoder? encoder = null)
         {
             if (template is null) throw new ArgumentNullException(nameof(template));
 
-            return TemplateParser.Render(template, lookup, ResolveCulture(culture));
+            return TemplateParser.Render(template, lookup, ResolveCulture(culture), encoder);
         }
     }
 

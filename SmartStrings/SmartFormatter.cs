@@ -13,6 +13,12 @@ namespace SmartStrings
         string FillStrict<T>(string template, T values);
 
         bool TryFill<T>(string template, T values, out string? result, out IReadOnlyList<string> missing);
+
+        string Fill<T>(string template, T values, TemplateEncoder encoder);
+
+        string FillStrict<T>(string template, T values, TemplateEncoder encoder);
+
+        bool TryFill<T>(string template, T values, TemplateEncoder encoder, out string? result, out IReadOnlyList<string> missing);
     }
 
     /// <summary>
@@ -33,6 +39,15 @@ namespace SmartStrings
 
         public bool TryFill<T>(string template, T values, out string? result, out IReadOnlyList<string> missing) =>
             template.TryFill(values, _culture, out result, out missing);
+
+        public string Fill<T>(string template, T values, TemplateEncoder encoder) =>
+            template.Fill(values, _culture, encoder);
+
+        public string FillStrict<T>(string template, T values, TemplateEncoder encoder) =>
+            template.FillStrict(values, _culture, encoder);
+
+        public bool TryFill<T>(string template, T values, TemplateEncoder encoder, out string? result, out IReadOnlyList<string> missing) =>
+            template.TryFill(values, _culture, encoder, out result, out missing);
     }
 
     /// <summary>
