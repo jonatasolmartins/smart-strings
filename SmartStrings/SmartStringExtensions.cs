@@ -5,6 +5,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
@@ -152,7 +153,8 @@ namespace SmartStrings
         {
             if (string.IsNullOrEmpty(template)) return template;
 
-            return GenericPlaceholderRegex.Replace(template, value ?? string.Empty, 1);
+            // A MatchEvaluator inserts the value literally; a replacement string would interpret '$' sequences.
+            return GenericPlaceholderRegex.Replace(template, _ => value ?? string.Empty, 1);
         }
 
         /// <summary>
@@ -167,6 +169,7 @@ namespace SmartStrings
         public static string Fill(this string template, params string[] values)
         {
             if (string.IsNullOrEmpty(template)) return template;
+            if (values is null) throw new ArgumentNullException(nameof(values));
 
             int i = 0;
             return GenericPlaceholderRegex.Replace(template, _ =>
@@ -242,23 +245,70 @@ namespace SmartStrings
             if (string.IsNullOrEmpty(template)) return template;
 
             if (values is null)
-                return template.FillWithObjects(new Dictionary<string, object?>(), culture);
+                return template.FillWithObjects(_ => null, culture);
 
-            var type = typeof(T);
+            // Dictionaries are looked up by key; they must be checked before reading properties.
+            var lookup = AsDictionaryLookup(values);
+            if (lookup != null)
+                return template.FillWithObjects(lookup, culture);
 
-            if (type.IsPrimitive || values is string || values is decimal)
+            // The runtime type is used so that a model declared as object (or a base type) is read correctly.
+            var type = values.GetType();
+
+            if (type.IsPrimitive || values is string || values is IFormattable)
             {
-                return template.Fill(values?.ToString() ?? string.Empty);
+                var text = values is IFormattable formattable
+                    ? formattable.ToString(null, ResolveCulture(culture))
+                    : values.ToString();
+
+                return template.Fill(text ?? string.Empty);
             }
 
             var dict = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-            foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            foreach (var prop in GetReadableProperties(type))
             {
                 dict[prop.Name] = prop.GetValue(values);
             }
 
-            return template.FillWithObjects(dict, culture);
+            return template.FillWithObjects(key => dict.TryGetValue(key, out var value) ? value : null, culture);
+        }
 
+        /// <summary>
+        /// Returns a key lookup when the value is a dictionary, or null otherwise.
+        /// The dictionary's own key comparer is preserved, and empty strings count as missing,
+        /// matching the <c>Dictionary&lt;string, string?&gt;</c> overload.
+        /// </summary>
+        private static Func<string, object?>? AsDictionaryLookup(object values)
+        {
+            Func<string, object?>? lookup = values switch
+            {
+                IDictionary<string, object?> d => key => d.TryGetValue(key, out var v) ? v : null,
+                IReadOnlyDictionary<string, object?> d => key => d.TryGetValue(key, out var v) ? v : null,
+                IDictionary<string, string?> d => key => d.TryGetValue(key, out var v) ? v : null,
+                IReadOnlyDictionary<string, string?> d => key => d.TryGetValue(key, out var v) ? v : null,
+                IDictionary d => key => d.Contains(key) ? d[key] : null,
+                _ => null
+            };
+
+            if (lookup == null) return null;
+
+            return key =>
+            {
+                var value = lookup(key);
+                return value is string text && text.Length == 0 ? null : value;
+            };
+        }
+
+        /// <summary>
+        /// Public instance properties that can be read without arguments (indexers are skipped).
+        /// </summary>
+        private static IEnumerable<PropertyInfo> GetReadableProperties(Type type)
+        {
+            foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (prop.CanRead && prop.GetIndexParameters().Length == 0)
+                    yield return prop;
+            }
         }
 
 
@@ -279,34 +329,36 @@ namespace SmartStrings
                 baseDict[kv.Key] = kv.Value;
             }
 
-            return template.Fill(baseDict);
+            // Values stay as objects until here so that format specifiers can be applied.
+            // Empty strings count as missing, so the fallback is used.
+            return template.FillWithObjects(
+                key => baseDict.TryGetValue(key, out var value) && !(value is string text && text.Length == 0)
+                    ? value
+                    : null);
         }
 
         /// <summary>
         /// Extracts public instance property values from the model into a dictionary.
         /// </summary>
-        private static Dictionary<string, string?> ExtractValues<T>(T model)
+        private static Dictionary<string, object?> ExtractValues<T>(T model)
         {
-            var result = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            var result = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
             if (model == null) return result;
 
-            var properties = typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance);
-
-            foreach (var prop in properties)
+            foreach (var prop in GetReadableProperties(typeof(T)))
             {
-                var val = prop.GetValue(model)?.ToString();
-                result[prop.Name] = val;
+                result[prop.Name] = prop.GetValue(model);
             }
 
             return result;
         }
 
         /// <summary>
-        /// Replaces named placeholders in the template with values from a dictionary of objects.
+        /// Replaces named placeholders in the template with values returned by a key lookup.
         /// Supports format specifiers for IFormattable types (DateTime, decimal, etc.) in the form <c>{key:format}</c>.
         /// For non-formattable types, the colon value is used as a fallback.
         /// </summary>
-        private static string FillWithObjects(this string template, Dictionary<string, object?> values, CultureInfo? culture = null)
+        private static string FillWithObjects(this string template, Func<string, object?> lookup, CultureInfo? culture = null)
         {
             if (string.IsNullOrEmpty(template)) return template;
 
@@ -317,7 +369,8 @@ namespace SmartStrings
                 var key = match.Groups[1].Value;
                 var formatOrFallback = match.Groups[2].Success ? match.Groups[2].Value : string.Empty;
 
-                if (values.TryGetValue(key, out var value) && value != null)
+                var value = lookup(key);
+                if (value != null)
                 {
                     // Check if value implements IFormattable and has a format/fallback specified
                     if (value is IFormattable formattable && !string.IsNullOrEmpty(formatOrFallback))
@@ -348,7 +401,7 @@ namespace SmartStrings
     /// <typeparam name="T">The source object type.</typeparam>
     public class TemplateMap<T>
     {
-        private readonly Dictionary<string, string?> _values = new();
+        private readonly Dictionary<string, object?> _values = new();
 
         /// <summary>
         /// The original source object passed to Fill.
@@ -368,7 +421,7 @@ namespace SmartStrings
         /// </example>
         public void Bind(string key, Func<T, object?> resolver)
         {
-            _values[key] = resolver(Source)?.ToString();
+            _values[key] = resolver(Source);
         }
 
         /// <summary>
@@ -376,10 +429,10 @@ namespace SmartStrings
         /// </summary>
         public string? this[string key]
         {
-            get => _values.TryGetValue(key, out var val) ? val : null;
+            get => _values.TryGetValue(key, out var val) ? val?.ToString() : null;
             set => _values[key] = value;
         }
 
-        internal Dictionary<string, string?> GetValues() => _values;
+        internal Dictionary<string, object?> GetValues() => _values;
     }
 }

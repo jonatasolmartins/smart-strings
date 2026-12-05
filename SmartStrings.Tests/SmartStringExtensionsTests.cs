@@ -199,7 +199,7 @@ public class SmartStringExtensionsTests : IDisposable
     public void Fill_WithInvalidFormatOnDateTime_AppliesPartialFormat()
     {
         var template = "Value: {num:0.00}";
-        var result = template.Fill(new { num = 123.456m });
+        var result = template.Fill(new { num = 123.456m }, System.Globalization.CultureInfo.InvariantCulture);
 
         result.ShouldBe("Value: 123.46");
     }
