@@ -132,6 +132,44 @@ public class StrictFillTests
     // TryFill
 
     [Fact]
+    public void TryFill_WithCulture_AppliesIt()
+    {
+        var success = "{price:C2}".TryFill(
+            new { price = 29.99m }, new CultureInfo("pt-BR"), out var result, out var missing);
+
+        success.ShouldBeTrue();
+        result.ShouldBe(29.99m.ToString("C2", new CultureInfo("pt-BR")));
+        missing.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void TryFill_WithCultureAndMissingValue_ReturnsFalse()
+    {
+        var success = "{name}".TryFill(new { }, new CultureInfo("pt-BR"), out var result, out var missing);
+
+        success.ShouldBeFalse();
+        result.ShouldBeNull();
+        missing.ShouldBe(new[] { "name" });
+    }
+
+    // TemplateString parity
+
+    [Fact]
+    public void TemplateString_OffersStrictFilling()
+    {
+        var culture = new CultureInfo("en-US");
+        var values = new { price = 29.99m };
+
+        TemplateString.FillStrict("{price:C2}", values, culture).ShouldBe("$29.99");
+
+        TemplateString.TryFill("{price:C2}", values, culture, out var result, out _).ShouldBeTrue();
+        result.ShouldBe("$29.99");
+
+        TemplateString.TryFill("{other}", values, out result, out var missing).ShouldBeFalse();
+        missing.ShouldBe(new[] { "other" });
+    }
+
+    [Fact]
     public void TryFill_WithAllValues_ReturnsTrueAndResult()
     {
         var success = "Hi {name}".TryFill(new Model { Name = "Ana" }, out var result, out var missing);

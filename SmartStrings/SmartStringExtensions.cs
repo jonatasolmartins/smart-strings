@@ -97,13 +97,25 @@ namespace SmartStrings
         /// </summary>
         public static string Fill<T>(string template, T model, Action<TemplateMap<T>> map) =>
             SmartStringExtensions.Fill(template, model, map);
+
+        /// <summary>Static form of the <c>FillStrict</c> extension method.</summary>
+        public static string FillStrict<T>(string template, T values, CultureInfo? culture = null) =>
+            SmartStringExtensions.FillStrict(template, values, culture);
+
+        /// <summary>Static form of the <c>TryFill</c> extension method.</summary>
+        public static bool TryFill<T>(string template, T values, out string? result, out IReadOnlyList<string> missing) =>
+            SmartStringExtensions.TryFill(template, values, out result, out missing);
+
+        /// <summary>Static form of the <c>TryFill</c> extension method with a culture.</summary>
+        public static bool TryFill<T>(string template, T values, CultureInfo? culture, out string? result, out IReadOnlyList<string> missing) =>
+            SmartStringExtensions.TryFill(template, values, culture, out result, out missing);
     }
     /// <summary>
     /// Provides extension methods for filling string templates with values.
     /// </summary>
     public static class SmartStringExtensions
     {
-        private static readonly Regex NamedPlaceholderRegex = new Regex(@"\{(\w+)(?::([^}]*))?\}", RegexOptions.Compiled);
+        internal static readonly Regex NamedPlaceholderRegex = new Regex(@"\{(\w+)(?::([^}]*))?\}", RegexOptions.Compiled);
         private static readonly Regex GenericPlaceholderRegex = new Regex(@"\{[^{}]+\}", RegexOptions.Compiled);
 
         /// <summary>
@@ -313,7 +325,7 @@ namespace SmartStrings
         /// <summary>
         /// Public instance properties that can be read without arguments (indexers are skipped).
         /// </summary>
-        private static IEnumerable<PropertyInfo> GetReadableProperties(Type type)
+        internal static IEnumerable<PropertyInfo> GetReadableProperties(Type type)
         {
             foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
             {
@@ -341,11 +353,18 @@ namespace SmartStrings
         /// <summary>
         /// Same rules as <see cref="FillStrict{T}"/>, reporting the missing placeholders instead of throwing.
         /// </summary>
-        public static bool TryFill<T>(this string template, T values, out string? result, out IReadOnlyList<string> missing)
+        public static bool TryFill<T>(this string template, T values, out string? result, out IReadOnlyList<string> missing) =>
+            template.TryFill(values, null, out result, out missing);
+
+        /// <summary>
+        /// Same as <see cref="TryFill{T}(string, T, out string?, out IReadOnlyList{string})"/>, formatting with
+        /// the given culture. A null culture uses the configured or thread culture.
+        /// </summary>
+        public static bool TryFill<T>(this string template, T values, CultureInfo? culture, out string? result, out IReadOnlyList<string> missing)
         {
             missing = ResolveStrict(template, values, out var resolved);
             result = missing.Count == 0
-                ? template.FillWithObjects(key => resolved.TryGetValue(key, out var value) ? value : null)
+                ? template.FillWithObjects(key => resolved.TryGetValue(key, out var value) ? value : null, culture)
                 : null;
 
             return result != null;
