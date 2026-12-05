@@ -15,6 +15,7 @@ Check these first.
 | `"{1} {0}".Fill("a", "b")` | `a b` | `b a` | numbers are now indexes |
 | `{total:N2}`.Fill(5.5m) | `5,5` in pt-BR | `5,50` | remove the format if unwanted |
 | `{price}` with a culture passed to `Fill` | thread culture | passed culture | |
+| Dictionary key `Name`, template `{name}` | empty, or the fallback (with the default comparer) | the value | rename the key if it should not match |
 | `""` in a dictionary or `map`, with a fallback | fallback | `""` | pass `null` to get the fallback |
 | `{{name}}` | `{Ana}` | `{name}` | see "Behavior to know about" in the README |
 | `InheritThreadCulture: false` in `appsettings.json` | invariant culture | ignored | set `DefaultCulture` |

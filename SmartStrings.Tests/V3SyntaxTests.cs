@@ -89,6 +89,38 @@ public class V3SyntaxTests
         template.Fill(new Model { Name = "Ana" }).ShouldBe(expected);
     }
 
+    // "{{...}}" writes its content as text, even when it is not a valid placeholder
+
+    [Theory]
+    [InlineData("{{user-id}}", "{user-id}")]
+    [InlineData("{{user.name | upper}}", "{user.name | upper}")]
+    [InlineData("{{name }}", "{name }")]
+    [InlineData("/users/{{user-id}}/{name}", "/users/{user-id}/Ana")]
+    public void Fill_WithEscapedText_DoesNotValidateIt(string template, string expected)
+    {
+        template.Fill(new Model { Name = "Ana" }).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void FillStrict_WithEscapedText_IsNotAPlaceholder()
+    {
+        var template = SmartTemplate.Parse("{{user-id}}");
+
+        template.Placeholders.ShouldBeEmpty();
+        template.FillStrict(new Model()).ShouldBe("{user-id}");
+    }
+
+    [Theory]
+    [InlineData("{{user-id")]
+    [InlineData("{{user-id}")]
+    [InlineData("{{a{b}}")]
+    [InlineData("{{a}b}}")]
+    [InlineData("{{user-id\n}}")]
+    public void Fill_WithBrokenEscape_ThrowsFormatException(string template)
+    {
+        Should.Throw<FormatException>(() => template.Fill(new Model()));
+    }
+
     // Braces that are ordinary text
 
     [Theory]
