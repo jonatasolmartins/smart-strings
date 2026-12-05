@@ -5,6 +5,7 @@ using System.Globalization;
 
 namespace SmartStrings.Tests;
 
+[Collection(GlobalOptionsCollection.Name)]
 public class ConfigurationTests : IDisposable
 {
     public ConfigurationTests()

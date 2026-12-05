@@ -3,6 +3,7 @@ using System;
 
 namespace SmartStrings.Tests;
 
+[Collection(GlobalOptionsCollection.Name)]
 public class SmartStringExtensionsTests : IDisposable
 {
     public SmartStringExtensionsTests()
