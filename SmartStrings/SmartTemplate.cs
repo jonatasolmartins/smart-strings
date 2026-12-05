@@ -1,9 +1,7 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Text.RegularExpressions;
 
 namespace SmartStrings
 {
@@ -14,13 +12,15 @@ namespace SmartStrings
     {
         private readonly string _template;
 
+        private readonly TemplateSegment[] _placeholders;
+
         private SmartTemplate(string template)
         {
             _template = template;
+            _placeholders = TemplateParser.Parse(template).Where(segment => segment.Name != null).ToArray();
 
-            var names = SmartStringExtensions.NamedPlaceholderRegex.Matches(template)
-                .Cast<Match>()
-                .Select(match => match.Groups[1].Value)
+            var names = _placeholders
+                .Select(segment => segment.Name!)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
@@ -33,6 +33,7 @@ namespace SmartStrings
         public IReadOnlyList<string> Placeholders { get; }
 
         /// <exception cref="ArgumentNullException">The template is null.</exception>
+        /// <exception cref="FormatException">A placeholder is malformed.</exception>
         public static SmartTemplate Parse(string template) =>
             new SmartTemplate(template ?? throw new ArgumentNullException(nameof(template)));
 
@@ -41,28 +42,51 @@ namespace SmartStrings
         /// </summary>
         /// <exception cref="MissingPlaceholderValuesException">Some placeholders have no property.</exception>
         /// <exception cref="ArgumentException">The type is a dictionary or a single value.</exception>
+        /// <exception cref="FormatException">A format is used on a property that cannot be formatted.</exception>
         public void Validate<T>()
         {
             var type = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
 
-            if (IsDictionary(type) || type.IsPrimitive || type == typeof(string) || typeof(IFormattable).IsAssignableFrom(type))
+            if (PathResolver.IsDictionary(type) || type.IsPrimitive || type == typeof(string) || typeof(IFormattable).IsAssignableFrom(type))
                 throw new ArgumentException($"Only object types can be validated, not {type.Name}.", nameof(T));
 
-            // An interface does not list the properties of the interfaces it extends.
-            var types = type.IsInterface ? new[] { type }.Concat(type.GetInterfaces()) : new[] { type };
-
-            var properties = new HashSet<string>(
-                types.SelectMany(SmartStringExtensions.GetReadableProperties).Select(prop => prop.Name),
-                StringComparer.OrdinalIgnoreCase);
-
-            var missing = Placeholders.Where(name => !properties.Contains(name)).ToList();
+            var missing = Placeholders
+                .Where(path => !PathResolver.TryGetDeclaredType(type, path.Split('.'), out _))
+                .ToList();
             if (missing.Count > 0)
                 throw new MissingPlaceholderValuesException(missing);
+
+            foreach (var placeholder in _placeholders.Where(segment => segment.Format != null))
+            {
+                // Only sealed and value types are certain: a value of another declared type may be formattable.
+                PathResolver.TryGetDeclaredType(type, placeholder.Name!.Split('.'), out var declared);
+                if (declared != null && (declared.IsSealed || declared.IsValueType) &&
+                    !typeof(IFormattable).IsAssignableFrom(declared))
+                    throw TemplateParser.FormatNotSupported(placeholder.Name!, placeholder.Format!);
+            }
         }
 
         /// <summary>Same rules as the <c>Fill</c> extension method.</summary>
         public string Fill<T>(T values, CultureInfo? culture = null) =>
             SmartStringExtensions.Fill<T>(_template, values, culture);
+
+        public string Fill<T>(T values, TemplateEncoder encoder) =>
+            _template.Fill(values, encoder);
+
+        public string Fill<T>(T values, CultureInfo? culture, TemplateEncoder encoder) =>
+            _template.Fill(values, culture, encoder);
+
+        public string FillStrict<T>(T values, TemplateEncoder encoder) =>
+            _template.FillStrict(values, encoder);
+
+        public string FillStrict<T>(T values, CultureInfo? culture, TemplateEncoder encoder) =>
+            _template.FillStrict(values, culture, encoder);
+
+        public bool TryFill<T>(T values, TemplateEncoder encoder, out string? result, out IReadOnlyList<string> missing) =>
+            _template.TryFill(values, encoder, out result, out missing);
+
+        public bool TryFill<T>(T values, CultureInfo? culture, TemplateEncoder encoder, out string? result, out IReadOnlyList<string> missing) =>
+            _template.TryFill(values, culture, encoder, out result, out missing);
 
         /// <summary>Same rules as the <c>FillStrict</c> extension method.</summary>
         public string FillStrict<T>(T values, CultureInfo? culture = null) =>
@@ -75,12 +99,5 @@ namespace SmartStrings
         /// <summary>Same rules as the <c>TryFill</c> extension method with a culture.</summary>
         public bool TryFill<T>(T values, CultureInfo? culture, out string? result, out IReadOnlyList<string> missing) =>
             _template.TryFill(values, culture, out result, out missing);
-
-        private static bool IsDictionary(Type type) =>
-            typeof(IDictionary).IsAssignableFrom(type) ||
-            new[] { type }.Concat(type.GetInterfaces()).Any(candidate =>
-                candidate.IsGenericType &&
-                (candidate.GetGenericTypeDefinition() == typeof(IDictionary<,>) ||
-                 candidate.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>)));
     }
 }

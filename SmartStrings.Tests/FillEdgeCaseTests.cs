@@ -28,7 +28,7 @@ public class FillEdgeCaseTests
     {
         var values = new Dictionary<string, object> { ["name"] = "Ana" };
 
-        var result = "Hi {name:Guest}".Fill(values);
+        var result = "Hi {name??Guest}".Fill(values);
 
         result.ShouldBe("Hi Ana");
     }
@@ -38,7 +38,7 @@ public class FillEdgeCaseTests
     {
         IDictionary<string, string?> values = new Dictionary<string, string?> { ["name"] = "Ana" };
 
-        var result = "Hi {name:Guest}".Fill(values);
+        var result = "Hi {name??Guest}".Fill(values);
 
         result.ShouldBe("Hi Ana");
     }
@@ -48,7 +48,7 @@ public class FillEdgeCaseTests
     {
         IReadOnlyDictionary<string, string?> values = new Dictionary<string, string?> { ["name"] = "Ana" };
 
-        var result = "Hi {name:Guest}".Fill(values);
+        var result = "Hi {name??Guest}".Fill(values);
 
         result.ShouldBe("Hi Ana");
     }
@@ -58,7 +58,7 @@ public class FillEdgeCaseTests
     {
         var values = new SortedDictionary<string, string?> { ["name"] = "Ana" };
 
-        var result = "Hi {name:Guest}".Fill(values);
+        var result = "Hi {name??Guest}".Fill(values);
 
         result.ShouldBe("Hi Ana");
     }
@@ -70,7 +70,7 @@ public class FillEdgeCaseTests
     {
         object model = new { name = "Ana" };
 
-        var result = "Hi {name:Guest}".Fill(model);
+        var result = "Hi {name??Guest}".Fill(model);
 
         result.ShouldBe("Hi Ana");
     }

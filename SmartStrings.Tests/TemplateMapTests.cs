@@ -44,7 +44,7 @@ namespace SmartStrings.Tests
         public void Should_Use_Fallback_When_Bound_Value_Is_Null()
         {
             var request = new Request { User = new User { FullName = null } };
-            const string template = "Welcome, {USERNAME:Guest}";
+            const string template = "Welcome, {USERNAME??Guest}";
 
             var result = template.Fill(request, map =>
             {
@@ -137,7 +137,7 @@ namespace SmartStrings.Tests
         public void Should_Use_Fallback_For_All_Placeholders()
         {
             var request = new Request { User = null };
-            const string template = "User: {USERNAME:unknown}, ID: {ID:0000}, Company: {COMPANY:n/a}";
+            const string template = "User: {USERNAME??unknown}, ID: {ID??0000}, Company: {COMPANY??n/a}";
 
             var result = template.Fill(request, map =>
             {
@@ -210,7 +210,7 @@ namespace SmartStrings.Tests
         [Fact]
         public void Fill_WithFallback_UsesFallbackWhenKeyIsMissing()
         {
-            var template = "Hi {name:User}, welcome!";
+            var template = "Hi {name??User}, welcome!";
             var result = TemplateString.Fill(template, new Dictionary<string, string?>());
 
             result.ShouldBe("Hi User, welcome!");
@@ -219,39 +219,36 @@ namespace SmartStrings.Tests
         [Fact]
         public void Fill_WithNullValue_UsesFallback()
         {
-            var template = "Hi {name:Guest}";
+            var template = "Hi {name??Guest}";
             var result = TemplateString.Fill(template, new Dictionary<string, string?> { ["name"] = null });
 
             result.ShouldBe("Hi Guest");
         }
 
         [Fact]
-        public void Fill_WithEmptyTemplate_ReturnsEmptyString()
+        public void Fill_WithEmptyTemplate_Throws()
         {
-            var result = TemplateString.Fill("", "test");
-            result.ShouldBeEmpty();
+            Should.Throw<ArgumentException>(() => TemplateString.Fill("", "test"));
         }
 
         [Fact]
-        public void Fill_WithNoPlaceholders_ReturnsOriginalString()
+        public void Fill_WithNoPlaceholders_Throws()
         {
-            var result = TemplateString.Fill("Just a normal string", "ignored");
-            result.ShouldBe("Just a normal string");
+            Should.Throw<ArgumentException>(() => TemplateString.Fill("Just a normal string", "ignored"));
         }
 
         [Fact]
-        public void Fill_WithNullTemplate_ReturnTheNullTemplate()
+        public void Fill_WithNullTemplate_Throws()
         {
             string? template = null;
 
-            var act = TemplateString.Fill(template!, "value");
-            act.ShouldBeNull();
+            Should.Throw<ArgumentNullException>(() => TemplateString.Fill(template!, "value"));
         }
 
         [Fact]
         public void Fill_WithNullObject_ReplacesWithFallbacksOrEmpty()
         {
-            var template = "Hello {name:Guest}, welcome!";
+            var template = "Hello {name??Guest}, welcome!";
             object? nullValue = null;
             var result = TemplateString.Fill(template, nullValue!);
 
@@ -259,21 +256,17 @@ namespace SmartStrings.Tests
         }
 
         [Fact]
-        public void Fill_WithExtraValues_IgnoresThem()
+        public void Fill_WithExtraValues_Throws()
         {
             var template = "Hello {0}";
-            var result = TemplateString.Fill(template, "Alice", "Extra", "More");
-
-            result.ShouldBe("Hello Alice");
+            Should.Throw<ArgumentException>(() => TemplateString.Fill(template, "Alice", "Extra", "More"));
         }
 
         [Fact]
-        public void Fill_WithFewerValues_LeavesPlaceholderUnchanged()
+        public void Fill_WithFewerValues_Throws()
         {
             var template = "Hello {0}, welcome to {1}";
-            var result = TemplateString.Fill(template, "Alice");
-
-            result.ShouldBe("Hello Alice, welcome to {1}");
+            Should.Throw<ArgumentException>(() => TemplateString.Fill(template, "Alice"));
         }
 
         [Fact]
