@@ -19,10 +19,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.x'
 
@@ -39,7 +39,7 @@ jobs:
         run: dotnet pack SmartStrings/SmartStrings.csproj --configuration Release --no-build --output artifacts
 
       - name: Upload package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nuget-package
           path: artifacts/*.nupkg
@@ -52,15 +52,16 @@ jobs:
     environment: production
     permissions:
       id-token: write # required to request the OIDC token for NuGet Trusted Publishing
+      packages: write # required to push to GitHub Packages
 
     steps:
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.x'
 
       - name: Download package
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: nuget-package
           path: artifacts
@@ -74,3 +75,7 @@ jobs:
 
       - name: Publish to NuGet.org
         run: dotnet nuget push "artifacts/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
+
+      # nuget.org is the primary feed; GitHub Packages lists the package on the repository page.
+      - name: Publish to GitHub Packages
+        run: dotnet nuget push "artifacts/*.nupkg" --api-key "${{ secrets.GITHUB_TOKEN }}" --source https://nuget.pkg.github.com/jonatasolmartins/index.json --skip-duplicate

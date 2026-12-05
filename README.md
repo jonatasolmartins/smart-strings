@@ -1,195 +1,155 @@
-# SmartStrings
+<p align="center">
+  <img src="./SmartStrings/logo-readme.png" alt="SmartStrings logo" />
+</p>
 
+<p align="center">
+  <strong>Named string templates for .NET, filled from objects, dictionaries or values.</strong>
+</p>
 
-![SmartStrings logo](./SmartStrings/logo-readme.png)
-
-[![NuGet](https://img.shields.io/nuget/v/SmartStrings.svg)](https://www.nuget.org/packages/SmartStrings)
-[![NuGet Downloads](https://img.shields.io/nuget/dt/SmartStrings.svg)](https://www.nuget.org/packages/SmartStrings)
-[![CI](https://github.com/jonatasolmartins/smart-strings/actions/workflows/nuget-publish.yml/badge.svg)](https://github.com/jonatasolmartins/smart-strings/actions/workflows/nuget-publish.yml)
-[![Coverage Status](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/jonatasolmartins/smart-strings)
-[![GitHub stars](https://img.shields.io/github/stars/jonatasolmartins/smart-strings.svg?style=social)](https://github.com/jonatasolmartins/smart-strings/stargazers)
-
-**SmartStrings** is a lightweight and intuitive C# string templating library. It adds extension methods like `.Fill()` that let you replace placeholders in strings using objects, dictionaries, or parameter arrays — with optional fallbacks.
-
-> 💡 Inspired by the flexibility of `$"{name}"`, but better suited for dynamic or external templates.
-
----
-
-## ✨ Features
-
-- ✅ Replace named placeholders like `{name}`, `{plan}`, etc.
-- ✅ **Format specifiers** for dates, numbers, currency: `{date:yyyy-MM-dd}`, `{price:C2}`
-- ✅ **Culture support** with ASP.NET Core integration and `appsettings.json` binding
-- ✅ Optional fallback values using `{name:Guest}` syntax
-- ✅ Fill from:
-  - A single value
-  - Multiple ordered values
-  - An object
-  - A dictionary
-  - Nested object
-- ✅ Safe: handles `null`, missing keys, and extra placeholders gracefully
-- ✅ Works with .NET Framework (4.6.1+), .NET 6, 7, 8 and future versions
+<p align="center">
+  <a href="https://www.nuget.org/packages/SmartStrings"><img src="https://img.shields.io/nuget/v/SmartStrings.svg" alt="NuGet version" /></a>
+  <a href="https://www.nuget.org/packages/SmartStrings"><img src="https://img.shields.io/nuget/dt/SmartStrings.svg" alt="NuGet downloads" /></a>
+  <a href="https://github.com/jonatasolmartins/smart-strings/actions/workflows/nuget-publish.yml"><img src="https://github.com/jonatasolmartins/smart-strings/actions/workflows/nuget-publish.yml/badge.svg" alt="CI status" /></a>
+  <a href="./%20LICENSE.txt"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
+</p>
 
 ---
 
-## 📦 Installation
+Keep text such as URLs, messages and labels out of your code. Put a template in configuration, a database or a constant, and fill it at runtime:
 
-Install via NuGet:
+```csharp
+using SmartStrings;
+
+var template = "Hello {name}, your {plan:Free} plan renews on {renewal:yyyy-MM-dd}.";
+
+var message = template.Fill(new { name = "Ana", renewal = new DateTime(2026, 1, 15) });
+// "Hello Ana, your Free plan renews on 2026-01-15."
+```
+
+## Contents
+
+- [Installation](#installation)
+- [Filling templates](#filling-templates)
+- [Fallbacks and formats](#fallbacks-and-formats)
+- [Culture](#culture)
+- [API](#api)
+- [Behavior to know about](#behavior-to-know-about)
+- [Compatibility](#compatibility)
+
+## Installation
 
 ```bash
 dotnet add package SmartStrings
 ```
 
-Or reference it from a local `.nupkg`:
+[nuget.org](https://www.nuget.org/packages/SmartStrings) is the primary feed. The package is also published to GitHub Packages, which requires a personal access token (classic) with `read:packages`, even though the package is public. See [GitHub's NuGet registry documentation](https://docs.github.com/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry).
 
-```bash
-dotnet add package SmartStrings --source ./packages
-```
+## Filling templates
 
----
+### From an object
 
-## 🚀 Usage
-
-### ✅ 1. Single placeholder with one value
+Placeholders match public properties, ignoring case.
 
 ```csharp
-using SmartStrings;
-
-var template = "Welcome, {user}!";
-var result = template.Fill("Alice");
-// Result: "Welcome, Alice!"
+"Welcome {name}, your ID is {id}.".Fill(new { Name = "Lucas", Id = 12345 });
+// "Welcome Lucas, your ID is 12345."
 ```
 
----
-
-### ✅ 2. Multiple placeholders (ordered)
+### From a dictionary
 
 ```csharp
-const string template = "Hello {0}, your plan is {1}";
-var result = template.Fill("Joe", "Premium");
-// Result: "Hello Joe, your plan is Premium"
-
-// Alternative
-var result = TemplateString.Fill(template, "Joe", "Premium");
-// Result: "Hello Joe, your plan is Premium"
-```
-
-Or using named placeholders:
-
-```csharp
-var template = "Hello {name}, your {plan} plan is active.";
-var result = template.Fill("Jonatas", "Gold");
-// Result: "Hello Jonatas, your Gold plan is active."s
-```
-
----
-
-### ✅ 3. Using a dictionary
-
-```csharp
-var template = "Hi {name}, you're on the {plan} plan.";
-var result = template.Fill(new Dictionary<string, string?>
+"Hi {name}, you're on the {plan} plan.".Fill(new Dictionary<string, string?>
 {
     ["name"] = "Carla",
     ["plan"] = "Standard"
 });
-// Result: "Hi Carla, you're on the Standard plan."
+// "Hi Carla, you're on the Standard plan."
 ```
 
----
+Key matching follows the dictionary's own comparer.
 
-### ✅ 4. Using an anonymous object
+### From values
+
+A single value replaces the first placeholder. Several strings replace placeholders in order of appearance.
 
 ```csharp
-var template = "Welcome {name}, your ID is {id}.";
-var result = template.Fill(new { name = "Lucas", id = "12345" });
-// Result: "Welcome Lucas, your ID is 12345."
+"Welcome, {user}!".Fill("Alice");
+// "Welcome, Alice!"
+
+"Hello {name}, your {plan} plan is active.".Fill("Joe", "Gold");
+// "Hello Joe, your Gold plan is active."
 ```
 
----
+### From nested models
 
-### ✅ 5. Using fallback values
+Use `map` to bind placeholders to nested or computed values. Top-level properties are still matched automatically.
 
 ```csharp
-var template = "Hi {name:Guest}, welcome!";
-var result = template.Fill(new { });
-// Result: "Hi Guest, welcome!"
-```
+var card = new Card { User = new User { Name = "Brian", Company = "SmartCo" } };
 
----
-
-### ✅ 6. Format specifiers for dates, numbers, and currency
-
-```csharp
-// DateTime formatting
-var template = "Event date: {date:yyyy-MM-dd}";
-var result = template.Fill(new { date = new DateTime(2025, 12, 17) });
-// Result: "Event date: 2025-12-17"
-
-// Currency formatting
-var template = "Total: {amount:C2}";
-var result = template.Fill(new { amount = 1299.99m });
-// Result: "Total: ¤1,299.99"
-
-// Number formatting
-var template = "Downloads: {count:N0}";
-var result = template.Fill(new { count = 1234567 });
-// Result: "Downloads: 1,234,567"
-
-// Multiple formats in one template
-var template = "Order #{id} on {date:MMM dd, yyyy} - Total: {total:C2}";
-var result = template.Fill(new { 
-    id = 12345,
-    date = new DateTime(2025, 12, 17),
-    total = 599.50m
-});
-// Result: "Order #12345 on Dec 17, 2025 - Total: ¤599.50"
-```
-
----
-
-### ✅ 7. Configuration-based URL templating
-
-Perfect for `appsettings.json` and HTTP clients:
-
-```json
+"Welcome {NAME} from {COMPANY}".Fill(card, map =>
 {
-  "ApiEndpoints": {
-    "UserOrders": "https://api.company.com/v{version}/users/{userId}/orders?date={date:yyyy-MM-dd}&status={status:active}"
-  }
-}
+    map.Bind("NAME", c => c.User.Name);
+    map.Bind("COMPANY", c => c.User.Company);
+});
+// "Welcome Brian from SmartCo"
 ```
 
+### Without extension syntax
+
+`TemplateString.Fill` offers the same overloads as static methods.
+
 ```csharp
-var urlTemplate = _config["ApiEndpoints:UserOrders"];
-var url = urlTemplate.Fill(new {
+TemplateString.Fill("Hello {name}", new { name = "Joana" });
+```
+
+## Fallbacks and formats
+
+The text after `:` depends on the value:
+
+| Placeholder | Value | Result |
+|---|---|---|
+| `{name:Guest}` | missing or `null` | `Guest` |
+| `{name:Guest}` | `"Ana"` | `Ana` |
+| `{date:yyyy-MM-dd}` | a `DateTime` | the formatted date |
+| `{count:N0}` | `1234567` | `1,234,567` (in `en-US`) |
+
+For numbers, dates and other `IFormattable` values it is a [.NET format string](https://learn.microsoft.com/dotnet/standard/base-types/formatting-types). Otherwise it is a fallback.
+
+### URLs from configuration
+
+Values are inserted as they are, so encode anything that comes from user input.
+
+```csharp
+var template = "https://api.company.com/v{version}/orders?date={date:yyyy-MM-dd}&q={query}";
+
+template.Fill(new
+{
     version = 2,
-    userId = "abc123",
-    date = DateTime.Now,
-    status = "pending"
+    date = new DateTime(2025, 12, 17),
+    query = Uri.EscapeDataString("books & games")
 });
-// Result: "https://api.company.com/v2/users/abc123/orders?date=2025-12-17&status=pending"
+// "https://api.company.com/v2/orders?date=2025-12-17&q=books%20%26%20games"
 ```
 
----
+## Culture
 
-### ✅ 8. Culture support for international applications
+Formats use the thread's current culture unless you choose another one.
 
-**ASP.NET Core Integration:**
 ```csharp
-// Program.cs - Multiple configuration options
-builder.Services.AddSmartStrings("en-US"); // Simple culture
-builder.Services.AddSmartStrings(options => 
-{
-    options.DefaultCulture = new CultureInfo("pt-BR");
-    options.InheritThreadCulture = true; // Respects ASP.NET request localization
-});
+"{price:C2}".Fill(new { price = 29.99m }, new CultureInfo("en-US")); // "$29.99"
+"{price:C2}".Fill(new { price = 29.99m }, new CultureInfo("pt-BR")); // "R$ 29,99"
+```
 
-// From appsettings.json
+### Dependency injection (.NET 8+)
+
+```csharp
+builder.Services.AddSmartStrings("en-US");
+
+// or from configuration
 builder.Services.AddSmartStrings(builder.Configuration.GetSection("SmartStrings"));
 ```
 
-**appsettings.json:**
 ```json
 {
   "SmartStrings": {
@@ -199,115 +159,49 @@ builder.Services.AddSmartStrings(builder.Configuration.GetSection("SmartStrings"
 }
 ```
 
-**Usage with different cultures:**
-```csharp
-// Uses configured culture
-"{price:C2}".Fill(new { price = 29.99m }); // "$29.99" (en-US) or "R$ 29,99" (pt-BR)
+The culture is resolved in this order: the one passed to `Fill`, then `DefaultCulture`, then the thread culture (or the invariant culture when `InheritThreadCulture` is `false`). These settings are global to the process.
 
-// Override culture per template
-"{price:C2}".Fill(new { price = 29.99m }, new CultureInfo("fr-FR")); // "29,99 €"
-
-// Different templates for different cultures
-var data = new { price = 29.99m };
-var usPrice = "US: {price:C2}".Fill(data, new CultureInfo("en-US")); // "US: $29.99"
-var brPrice = "BR: {price:C2}".Fill(data, new CultureInfo("pt-BR")); // "BR: R$ 29,99"
-var frPrice = "FR: {price:C2}".Fill(data, new CultureInfo("fr-FR")); // "FR: 29,99 €"
-```
-
----
-
-## ✅ 9. Manual mapping with nested model
+## API
 
 ```csharp
-var card = new Card()
-{
-    User = new User() {
-        Name = "Brian",
-        Company = "SmartCo"
-    }
-};
-const string template = "Welcome {NAME} from {COMPANY}"
-
-template.Fill(card, map => {
-    map.Bind("NAME", c => c.User.Name);
-    map.Bind("COMPANY", c => c.User.Company);
-});
-// Welcome Brian from SmartCo
-```
-
----
-
-## ✅ 10. Using TemplateString.Fill (Alternative API)
-
-```csharp
-TemplateString.Fill("Hello {USERNAME}", new { USERNAME = "Joana" });
-
-TemplateString.Fill("User: {NAME}", user, map => {
-    map.Bind("NAME", u => u.User.Name);
-});
-
-// With culture
-TemplateString.Fill("Price: {amount:C2}", new { amount = 29.99m }, new CultureInfo("en-US"));
-```
----
-
-## 🧪 Supported APIs
-
-```csharp
-// Replace first {placeholder}
 string Fill(this string template, string value);
-
-// Replace all {..} in order
 string Fill(this string template, params string[] values);
-
-// Replaces placeholders with values from a model or primitive values
-string Fill<T>(this string template, T values);
-
-// With culture support
-string Fill<T>(this string template, T values, CultureInfo culture);
-
-// Replace named placeholders with dictionary values
 string Fill(this string template, Dictionary<string, string?> values);
-
-// Manual mapping for nested or formatted values
+string Fill<T>(this string template, T values);
+string Fill<T>(this string template, T values, CultureInfo? culture);
 string Fill<T>(this string template, T model, Action<TemplateMap<T>> map);
 
-// ASP.NET Core DI integration (.NET 6+)
+IServiceCollection AddSmartStrings(this IServiceCollection services, Action<SmartStringsOptions>? configure = null);
 IServiceCollection AddSmartStrings(this IServiceCollection services, string cultureName);
-IServiceCollection AddSmartStrings(this IServiceCollection services, Action<SmartStringsOptions> configure);
-IServiceCollection AddSmartStrings(this IServiceCollection services, IConfigurationSection configurationSection);
+IServiceCollection AddSmartStrings(this IServiceCollection services, CultureInfo culture);
+IServiceCollection AddSmartStrings(this IServiceCollection services, IConfigurationSection section);
+IServiceCollection AddSmartStrings(this IServiceCollection services, IConfigurationSection section, Action<SmartStringsOptions> configure);
 ```
 
----
+## Behavior to know about
 
-## 🛠 Compatibility
+- A placeholder with no value and no fallback becomes an empty string, so a misspelled name does not raise an error.
+- A format on a missing value is treated as a fallback: `{price:C2}` without a price yields `C2`.
+- Braces cannot be escaped.
+- Named placeholders accept letters, digits and underscores. Nested paths such as `{User.Name}` are not supported; use `map`.
 
-SmartStrings targets:
-- ✅ .NET Framework (4.6.1+)
-- ✅ .NET 6
-- ✅ .NET 7
-- ✅ .NET 8 and above
+## Compatibility
 
----
+| Target | Includes |
+|---|---|
+| `netstandard2.0` (.NET Framework 4.6.1+, .NET Core 2.0+) | templating |
+| `net8.0` and later | templating and dependency injection |
 
----
+## Contributing
 
-## 💖 Support This Project
+Ideas, bug reports and pull requests are welcome. See the [contributing guide](./CONTRIBUTING.md).
 
-If SmartStrings has saved you time or made your life easier, please consider:
+## Support
 
-- ⭐ Starring the repo
-- 📣 Sharing it with others
-- 🧩 [Contributing](/CONTRIBUTING.md) with ideas, feedback, or pull requests
-
-
-Thank you! 🙌
+If SmartStrings saves you time, consider starring the repository or sharing it.
 
 ☕ [Buy Me a Coffee with ₿] -> erodingbowl94@walletofsatoshi.com or bc1q4sv5sgp4k6tdtrcrhk9nldq5d4ja3rhvr5rluu
 
-## 📄 License
+## License
 
-This project is licensed under the [MIT License](./%20LICENSE.txt).
-© 2025 Jonatas Olziris Martins. All rights reserved.
-
-You may use, modify, and distribute this library in commercial and non-commercial applications. Attribution required.
+[MIT](./%20LICENSE.txt) © 2025 Jonatas Olziris Martins
