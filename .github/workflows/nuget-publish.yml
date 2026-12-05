@@ -4,9 +4,11 @@ on:
   pull_request:
     branches:
       - master
+      - 'release/2.x'
   push:
     branches:
       - master
+      - 'release/2.x'
     tags:
       - 'v*'
 
