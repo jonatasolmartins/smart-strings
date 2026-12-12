@@ -13,7 +13,7 @@ var message = template.Fill(new { user = new { name = "Ana" }, renewal = new Dat
 // "Hello Ana, your Free plan renews on 2026-01-15."
 ```
 
-> This describes **3.0**, which has breaking changes. Upgrading from 2.x? Read the [migration guide](https://github.com/jonatasolmartins/smart-strings/blob/v3.0.0/MIGRATION-3.0.md).
+> This describes **3.0**, which has breaking changes. Upgrading from 2.x? Read the [migration guide](https://github.com/jonatasolmartins/smart-strings/blob/v3.1.0/MIGRATION-3.0.md).
 
 ## Installation
 

@@ -17,7 +17,8 @@ Check these first.
 | `{price}` with a culture passed to `Fill` | thread culture | passed culture | |
 | Dictionary key `Name`, template `{name}` | empty, or the fallback (with the default comparer) | the value | rename the key if it should not match |
 | `""` in a dictionary or `map`, with a fallback | fallback | `""` | pass `null` to get the fallback |
-| `{{name}}` | `{Ana}` | `{name}` | see "Behavior to know about" in the README |
+| `{{name}}` | `{Ana}` | `{name}` | to keep `{Ana}`, write `{{{name}}}` (3.1.0 and later) |
+| `{{{name}}}` | `{{Ana}}` | `{Ana}` (3.1.0 and later) | write `{{{{{name}}}}}` to keep `{{Ana}}` |
 | `InheritThreadCulture: false` in `appsettings.json` | invariant culture | ignored | set `DefaultCulture` |
 
 ## 2. Errors at run time
