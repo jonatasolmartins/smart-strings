@@ -39,7 +39,8 @@ namespace SmartStrings
     /// Reads templates. Braces form a placeholder only when a name is attached to the opening brace:
     /// <c>{name,alignment:format??fallback}</c>, where only the name is required and may be a path such as
     /// <c>User.Name</c>.
-    /// <c>{{name}}</c> writes the text <c>{name}</c>, whatever follows the name. Other braces are ordinary text.
+    /// <c>{{name}}</c> writes the text <c>{name}</c>, whatever follows the name.
+    /// <c>{{{name}}}</c> writes the value between braces. Other braces are ordinary text.
     /// </summary>
     internal static class TemplateParser
     {
@@ -72,33 +73,45 @@ namespace SmartStrings
                 if (template[i] != '{')
                 {
                     literal.Append(template[i++]);
+                    continue;
                 }
-                else if (IsAt(template, i + 1, '{'))
-                {
-                    if (IsNameAt(template, i + 2))
-                    {
-                        // Escaped text: {{name}} is written as {name}. The content is not validated.
-                        var end = template.IndexOf("}}", i + 2, StringComparison.Ordinal);
-                        var content = end < 0 ? null : template.Substring(i + 2, end - i - 2);
-                        if (content == null || content.IndexOfAny(BracesAndLineBreaks) >= 0)
-                            throw Malformed(template, i);
 
-                        literal.Append('{').Append(content).Append('}');
-                        i = end + 2;
-                    }
-                    else
-                    {
-                        // Keep "{{" together so that "{{ name }}" stays as written.
-                        var length = IsAt(template, i + 2, '{') ? 1 : 2;
-                        literal.Append('{', length);
-                        i += length;
-                    }
-                }
-                else if (IsNameAt(template, i + 1))
+                var braces = 1;
+                while (IsAt(template, i + braces, '{')) braces++;
+
+                if (!IsNameAt(template, i + braces))
                 {
-                    var end = template.IndexOf('}', i + 1);
-                    var content = end < 0 ? null : template.Substring(i + 1, end - i - 1);
-                    if (content == null || !IsValidContent(content))
+                    // Braces that are not attached to a name are ordinary text.
+                    var spaced = braces == 1 ? SpacedNameRegex.Match(template, i) : Match.Empty;
+                    if (spaced.Success)
+                        throw new FormatException(
+                            $"Spaces are not allowed around a placeholder name: use {{{spaced.Groups[1].Value}}} instead of {spaced.Value}.");
+
+                    literal.Append('{', braces);
+                    i += braces;
+                    continue;
+                }
+
+                // As in C#, each pair of braces writes one brace and an odd brace opens a placeholder.
+                var start = i + braces;
+                var end = template.IndexOf('}', start);
+                if (end < 0 || !IsRun(template, end, braces, '}'))
+                    throw Malformed(template, i);
+
+                var content = template.Substring(start, end - start);
+                literal.Append('{', braces / 2);
+
+                if (braces % 2 == 0)
+                {
+                    // Escaped text is not validated.
+                    if (content.IndexOfAny(BracesAndLineBreaks) >= 0)
+                        throw Malformed(template, i);
+
+                    literal.Append(content);
+                }
+                else
+                {
+                    if (!IsValidContent(content))
                         throw Malformed(template, i);
 
                     var match = ContentRegex.Match(content);
@@ -107,22 +120,15 @@ namespace SmartStrings
 
                     Flush();
                     segments.Add(TemplateSegment.Placeholder(
-                        template.Substring(i, end - i + 1),
+                        template.Substring(start - 1, end - start + 2),
                         match.Groups["name"].Value,
                         ReadAlignment(match.Groups["alignment"]),
                         format.Success && format.Length > 0 ? format.Value : null,
                         fallback.Success ? fallback.Value : null));
-                    i = end + 1;
                 }
-                else
-                {
-                    var spaced = SpacedNameRegex.Match(template, i);
-                    if (spaced.Success)
-                        throw new FormatException(
-                            $"Spaces are not allowed around a placeholder name: use {{{spaced.Groups[1].Value}}} instead of {spaced.Value}.");
 
-                    literal.Append(template[i++]);
-                }
+                literal.Append('}', braces / 2);
+                i = end + braces;
             }
 
             Flush();
@@ -185,6 +191,16 @@ namespace SmartStrings
                 $"For a fallback, use {{{name}??{format}}}.");
 
         private static bool IsAt(string text, int index, char expected) => index < text.Length && text[index] == expected;
+
+        private static bool IsRun(string text, int index, int length, char expected)
+        {
+            for (var i = 0; i < length; i++)
+            {
+                if (!IsAt(text, index + i, expected)) return false;
+            }
+
+            return true;
+        }
 
         private static bool IsNameAt(string text, int index) =>
             index < text.Length && (char.IsLetterOrDigit(text[index]) || text[index] == '_');
