@@ -33,6 +33,8 @@ dotnet add package SmartStrings
 | `{total,8:C2??-}` | all together |
 | `{{name}}` | the text `{name}` |
 | `{{user-id}}` | the text `{user-id}` |
+| `{{{name}}}` | the value between braces, such as `{Ana}` |
+| `{{{{name}}}}` | the text `{{name}}` |
 
 A placeholder exists only when a name is attached to `{`. Other braces are ordinary text, so JSON needs no escaping:
 
@@ -41,7 +43,7 @@ A placeholder exists only when a name is attached to `{`. Other braces are ordin
 // {"user": "Ana"}
 ```
 
-Malformed placeholders, such as `{user-id}`, `{name` or `{ name }`, throw `FormatException`. To keep one as text, double the braces: `{{user-id}}`. The content is not validated, but it cannot contain braces or line breaks.
+Malformed placeholders, such as `{user-id}`, `{name` or `{ name }`, throw `FormatException`. To keep one as text, double the braces: `{{user-id}}`. The content is not validated, but it cannot contain braces or line breaks. As in C#, each pair of braces writes one brace, and an odd one opens a placeholder.
 
 ## Filling
 
@@ -150,7 +152,6 @@ var custom = new TemplateEncoder(value => value.Replace("'", "''"));
 ## Behavior to know about
 
 - A template can read **any public property** reachable from the model, such as `{user.passwordHash}`. If end users edit templates, pass an object made for the template, not your entity.
-- There is no way yet to write a value between literal braces, such as `{Ana}`. `{{name}}` writes `{name}`.
 - Text where a word is attached to a brace, such as `a{color:red}`, is a placeholder. Write `a{{color:red}}`.
 - A fallback or format cannot contain braces.
 - Passing a literal `null` as the culture is ambiguous: omit it or write `(CultureInfo?)null`.

@@ -121,6 +121,74 @@ public class V3SyntaxTests
         Should.Throw<FormatException>(() => template.Fill(new Model()));
     }
 
+    // Runs of braces, as in C#: an odd number writes the value between literal braces, an even number writes text
+
+    [Theory]
+    [InlineData("{{{name}}}", "{Ana}")]
+    [InlineData("{{{{name}}}}", "{{name}}")]
+    [InlineData("{{{{{name}}}}}", "{{Ana}}")]
+    [InlineData("{{{{user-id}}}}", "{{user-id}}")]
+    [InlineData("Use {{name}}: {{{name}}}", "Use {name}: {Ana}")]
+    [InlineData("{\"tag\": \"{{{name}}}\"}", "{\"tag\": \"{Ana}\"}")]
+    public void Fill_WithRunOfBraces_FollowsCSharp(string template, string expected)
+    {
+        template.Fill(new Model { Name = "Ana" }).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("{{{count:N0??-}}}", "{1,234}")]
+    [InlineData("{{{name??Guest}}}", "{Guest}")]
+    [InlineData("{{{name}}}", "{}")]
+    [InlineData("{{{count,7}}}", "{   1234}")]
+    public void Fill_WithValueBetweenBraces_AppliesPlaceholderRules(string template, string expected)
+    {
+        template.Fill(new Model { Count = 1234 }, CultureInfo.InvariantCulture).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void Fill_WithNestedPathBetweenBraces_WritesTheValue()
+    {
+        "{{{user.name}}}".Fill(new { user = new { name = "Ana" } }).ShouldBe("{Ana}");
+    }
+
+    [Fact]
+    public void Fill_WithEncoderAndValueBetweenBraces_EncodesOnlyTheValue()
+    {
+        "{{{name}}}".Fill(new Model { Name = "a b" }, Encoders.Url).ShouldBe("{a%20b}");
+    }
+
+    [Fact]
+    public void FillStrict_WithValueBetweenBraces_RequiresTheValue()
+    {
+        var template = SmartTemplate.Parse("{{{nmae}}}");
+
+        template.Placeholders.ShouldBe(new[] { "nmae" });
+        Should.Throw<MissingPlaceholderValuesException>(() => template.FillStrict(new Model()));
+    }
+
+    [Theory]
+    [InlineData("{{{name}}")]
+    [InlineData("{{{name}")]
+    [InlineData("{{{name")]
+    [InlineData("{{{{name}}}")]
+    [InlineData("{{{user-id}}}")]
+    public void Fill_WithUnbalancedOrInvalidRunOfBraces_ThrowsFormatException(string template)
+    {
+        Should.Throw<FormatException>(() => template.Fill(new Model { Name = "Ana" }));
+    }
+
+    // Extra closing braces and spaced names stay as they are
+
+    [Theory]
+    [InlineData("{name}}", "Ana}")]
+    [InlineData("{{name}}}", "{name}}")]
+    [InlineData("{{{name}}}}", "{Ana}}")]
+    [InlineData("{{{ name }}}", "{{{ name }}}")]
+    public void Fill_WithOtherBraces_KeepsThem(string template, string expected)
+    {
+        template.Fill(new Model { Name = "Ana" }).ShouldBe(expected);
+    }
+
     // Braces that are ordinary text
 
     [Theory]
