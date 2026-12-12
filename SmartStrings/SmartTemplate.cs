@@ -10,14 +10,14 @@ namespace SmartStrings
     /// </summary>
     public sealed class SmartTemplate
     {
-        private readonly string _template;
+        private readonly List<TemplateSegment> _segments;
 
         private readonly TemplateSegment[] _placeholders;
 
         private SmartTemplate(string template)
         {
-            _template = template;
-            _placeholders = TemplateParser.Parse(template).Where(segment => segment.Name != null).ToArray();
+            _segments = TemplateParser.Parse(template);
+            _placeholders = _segments.Where(segment => segment.Name != null).ToArray();
 
             var names = _placeholders
                 .Select(segment => segment.Name!)
@@ -68,36 +68,39 @@ namespace SmartStrings
 
         /// <summary>Same rules as the <c>Fill</c> extension method.</summary>
         public string Fill<T>(T values, CultureInfo? culture = null) =>
-            SmartStringExtensions.Fill<T>(_template, values, culture);
+            SmartStringExtensions.FillCore(_segments, values, culture, null);
 
         public string Fill<T>(T values, TemplateEncoder encoder) =>
-            _template.Fill(values, encoder);
+            Fill(values, null, encoder);
 
         public string Fill<T>(T values, CultureInfo? culture, TemplateEncoder encoder) =>
-            _template.Fill(values, culture, encoder);
+            SmartStringExtensions.FillCore(_segments, values, culture, Required(encoder));
 
         public string FillStrict<T>(T values, TemplateEncoder encoder) =>
-            _template.FillStrict(values, encoder);
+            FillStrict(values, null, encoder);
 
         public string FillStrict<T>(T values, CultureInfo? culture, TemplateEncoder encoder) =>
-            _template.FillStrict(values, culture, encoder);
+            SmartStringExtensions.FillStrictCore(_segments, values, culture, Required(encoder));
 
         public bool TryFill<T>(T values, TemplateEncoder encoder, out string? result, out IReadOnlyList<string> missing) =>
-            _template.TryFill(values, encoder, out result, out missing);
+            TryFill(values, null, encoder, out result, out missing);
 
         public bool TryFill<T>(T values, CultureInfo? culture, TemplateEncoder encoder, out string? result, out IReadOnlyList<string> missing) =>
-            _template.TryFill(values, culture, encoder, out result, out missing);
+            SmartStringExtensions.TryFillCore(_segments, values, culture, Required(encoder), out result, out missing);
 
         /// <summary>Same rules as the <c>FillStrict</c> extension method.</summary>
         public string FillStrict<T>(T values, CultureInfo? culture = null) =>
-            _template.FillStrict(values, culture);
+            SmartStringExtensions.FillStrictCore(_segments, values, culture, null);
 
         /// <summary>Same rules as the <c>TryFill</c> extension method.</summary>
         public bool TryFill<T>(T values, out string? result, out IReadOnlyList<string> missing) =>
-            _template.TryFill(values, out result, out missing);
+            TryFill(values, (CultureInfo?)null, out result, out missing);
 
         /// <summary>Same rules as the <c>TryFill</c> extension method with a culture.</summary>
         public bool TryFill<T>(T values, CultureInfo? culture, out string? result, out IReadOnlyList<string> missing) =>
-            _template.TryFill(values, culture, out result, out missing);
+            SmartStringExtensions.TryFillCore(_segments, values, culture, null, out result, out missing);
+
+        private static TemplateEncoder Required(TemplateEncoder encoder) =>
+            encoder ?? throw new ArgumentNullException(nameof(encoder));
     }
 }
