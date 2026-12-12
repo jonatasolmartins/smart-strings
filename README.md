@@ -162,6 +162,21 @@ var custom = new TemplateEncoder(value => value.Replace("'", "''"));
 - In URLs with numbers or dates, pass `CultureInfo.InvariantCulture` or use fixed formats.
 - `Encoders.Html` is for text and quoted attributes. It does not make values safe inside `<script>`, CSS or `href`.
 
+### JSON
+
+There is no JSON encoder, but .NET's string escaping (built into .NET Core 3.0 and later) works as a custom one:
+
+```csharp
+using System.Text.Encodings.Web;
+
+var json = new TemplateEncoder(JavaScriptEncoder.Default.Encode);
+
+"""{"name": "{name}"}""".Fill(new { name = "Ana \"A\"" }, json);
+// {"name": "Ana \u0022A\u0022"}   (\u0022 is a quote in JSON)
+```
+
+Put every value filled this way **between quotes**: it escapes text and nothing else. To build JSON with numbers, booleans, lists or objects from your types, use `System.Text.Json`.
+
 ## Behavior to know about
 
 - A template can read **any public property** reachable from the model, such as `{user.passwordHash}`. If end users edit templates, pass an object made for the template, not your entity.
