@@ -139,11 +139,11 @@ namespace SmartStrings
         /// Writes the segments, taking each placeholder value from the lookup.
         /// </summary>
         public static string Render(
-            string template, Func<string, object?> lookup, CultureInfo culture, TemplateEncoder? encoder = null)
+            List<TemplateSegment> segments, Func<string, object?> lookup, CultureInfo culture, TemplateEncoder? encoder = null)
         {
             var result = new StringBuilder();
 
-            foreach (var segment in Parse(template))
+            foreach (var segment in segments)
             {
                 if (segment.Name == null)
                 {

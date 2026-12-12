@@ -153,7 +153,7 @@ namespace SmartStrings
         /// <returns>The filled string.</returns>
         public static string Fill(this string template, string value)
         {
-            return FillSingle(template, value, null, null);
+            return FillSingle(Parse(template), value, null, null);
         }
 
         /// <summary>
@@ -170,8 +170,9 @@ namespace SmartStrings
             if (template is null) throw new ArgumentNullException(nameof(template));
             if (values is null) throw new ArgumentNullException(nameof(values));
 
+            var segments = TemplateParser.Parse(template);
             var indexes = new HashSet<int>();
-            foreach (var name in PlaceholderNames(template))
+            foreach (var name in PlaceholderNames(segments))
             {
                 if (!int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var index) || index >= values.Length)
                     throw new ArgumentException(
@@ -186,30 +187,28 @@ namespace SmartStrings
                     $"{values.Length} values were given, but the template uses {indexes.Count} of them.", nameof(values));
 
             return TemplateParser.Render(
-                template, name => values[int.Parse(name, CultureInfo.InvariantCulture)], ResolveCulture(null));
+                segments, name => values[int.Parse(name, CultureInfo.InvariantCulture)], ResolveCulture(null));
         }
 
         /// <summary>
         /// Fills a template that has a single placeholder name with one value.
         /// </summary>
-        private static string FillSingle(string template, object? value, CultureInfo? culture, TemplateEncoder? encoder)
+        private static string FillSingle(List<TemplateSegment> segments, object? value, CultureInfo? culture, TemplateEncoder? encoder)
         {
-            if (template is null) throw new ArgumentNullException(nameof(template));
-
-            var names = new HashSet<string>(PlaceholderNames(template), StringComparer.OrdinalIgnoreCase);
+            var names = new HashSet<string>(PlaceholderNames(segments), StringComparer.OrdinalIgnoreCase);
             var name = names.Count == 1 ? System.Linq.Enumerable.First(names) : null;
             var isOtherIndex = name != null && int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var index) && index != 0;
 
             if (name == null || isOtherIndex)
                 throw new ArgumentException(
-                    "A single value needs a template with exactly one placeholder name, or only {0}.", nameof(template));
+                    "A single value needs a template with exactly one placeholder name, or only {0}.", "template");
 
-            return TemplateParser.Render(template, _ => value, ResolveCulture(culture), encoder);
+            return TemplateParser.Render(segments, _ => value, ResolveCulture(culture), encoder);
         }
 
-        private static IEnumerable<string> PlaceholderNames(string template)
+        private static IEnumerable<string> PlaceholderNames(List<TemplateSegment> segments)
         {
-            foreach (var segment in TemplateParser.Parse(template))
+            foreach (var segment in segments)
             {
                 if (segment.Name != null) yield return segment.Name;
             }
@@ -229,7 +228,7 @@ namespace SmartStrings
         {
             if (template is null) throw new ArgumentNullException(nameof(template));
 
-            return template.FillWithObjects(PathLookup(EntrySource(AsDictionaryEntries(values)!)));
+            return FillWithObjects(Parse(template), PathLookup(EntrySource(AsDictionaryEntries(values)!)));
         }
 
         /// <summary>
@@ -267,30 +266,27 @@ namespace SmartStrings
         /// <param name="culture">The culture to use for formatting. If null, uses the thread culture.</param>
         /// <returns>The filled string with placeholders replaced accordingly.</returns>
         public static string Fill<T>(this string template, T values, CultureInfo? culture) =>
-            FillCore(template, values, culture, null);
+            FillCore(Parse(template), values, culture, null);
 
-        private static string FillCore<T>(string template, T values, CultureInfo? culture, TemplateEncoder? encoder)
+        internal static string FillCore<T>(List<TemplateSegment> segments, T values, CultureInfo? culture, TemplateEncoder? encoder)
         {
-
-            if (template is null) throw new ArgumentNullException(nameof(template));
-
             if (values is null)
-                return template.FillWithObjects(_ => null, culture, encoder);
+                return FillWithObjects(segments, _ => null, culture, encoder);
 
             // Dictionaries are looked up by key; they must be checked before reading properties.
             var entries = AsDictionaryEntries(values);
             if (entries != null)
-                return template.FillWithObjects(PathLookup(EntrySource(entries)), culture, encoder);
+                return FillWithObjects(segments, PathLookup(EntrySource(entries)), culture, encoder);
 
             // The runtime type is used so that a model declared as object (or a base type) is read correctly.
             var type = values.GetType();
 
             if (type.IsPrimitive || values is string || values is IFormattable)
             {
-                return FillSingle(template, values, culture, encoder);
+                return FillSingle(segments, values, culture, encoder);
             }
 
-            return template.FillWithObjects(PathLookup(PropertySource(values)), culture, encoder);
+            return FillWithObjects(segments, PathLookup(PropertySource(values)), culture, encoder);
         }
 
         /// <summary>
@@ -354,15 +350,15 @@ namespace SmartStrings
         /// <exception cref="MissingPlaceholderValuesException">One or more placeholders have no value.</exception>
         /// <exception cref="ArgumentException">The value is a single value rather than an object or dictionary.</exception>
         public static string FillStrict<T>(this string template, T values, CultureInfo? culture = null) =>
-            FillStrictCore(template, values, culture, null);
+            FillStrictCore(Parse(template), values, culture, null);
 
-        private static string FillStrictCore<T>(string template, T values, CultureInfo? culture, TemplateEncoder? encoder)
+        internal static string FillStrictCore<T>(List<TemplateSegment> segments, T values, CultureInfo? culture, TemplateEncoder? encoder)
         {
-            var missing = ResolveStrict(template, values, out var resolved);
+            var missing = ResolveStrict(segments, values, out var resolved);
             if (missing.Count > 0)
                 throw new MissingPlaceholderValuesException(missing);
 
-            return template.FillWithObjects(key => resolved.TryGetValue(key, out var value) ? value : null, culture, encoder);
+            return FillWithObjects(segments, key => resolved.TryGetValue(key, out var value) ? value : null, culture, encoder);
         }
 
         /// <summary>
@@ -376,15 +372,15 @@ namespace SmartStrings
         /// the given culture. A null culture uses the configured or thread culture.
         /// </summary>
         public static bool TryFill<T>(this string template, T values, CultureInfo? culture, out string? result, out IReadOnlyList<string> missing) =>
-            TryFillCore(template, values, culture, null, out result, out missing);
+            TryFillCore(Parse(template), values, culture, null, out result, out missing);
 
-        private static bool TryFillCore<T>(
-            string template, T values, CultureInfo? culture, TemplateEncoder? encoder,
+        internal static bool TryFillCore<T>(
+            List<TemplateSegment> segments, T values, CultureInfo? culture, TemplateEncoder? encoder,
             out string? result, out IReadOnlyList<string> missing)
         {
-            missing = ResolveStrict(template, values, out var resolved);
+            missing = ResolveStrict(segments, values, out var resolved);
             result = missing.Count == 0
-                ? template.FillWithObjects(key => resolved.TryGetValue(key, out var value) ? value : null, culture, encoder)
+                ? FillWithObjects(segments, key => resolved.TryGetValue(key, out var value) ? value : null, culture, encoder)
                 : null;
 
             return result != null;
@@ -395,15 +391,13 @@ namespace SmartStrings
         /// A placeholder is missing when the model has no such key, or when its value is null and
         /// the placeholder has no <c>??</c> fallback.
         /// </summary>
-        private static List<string> ResolveStrict<T>(string template, T values, out Dictionary<string, object?> resolved)
+        private static List<string> ResolveStrict<T>(List<TemplateSegment> segments, T values, out Dictionary<string, object?> resolved)
         {
-            if (template is null) throw new ArgumentNullException(nameof(template));
-
             var source = AsStrictSource(values);
             var found = new Dictionary<string, object?>(StringComparer.Ordinal);
             var missing = new List<string>();
 
-            foreach (var segment in TemplateParser.Parse(template))
+            foreach (var segment in segments)
             {
                 var key = segment.Name;
                 if (key == null) continue;
@@ -488,7 +482,7 @@ namespace SmartStrings
             // Empty strings count as missing, so the fallback is used.
             var properties = PathResolver.GetProperties(typeof(T));
 
-            return template.FillWithObjects(PathLookup(key =>
+            return FillWithObjects(Parse(template), PathLookup(key =>
             {
                 if (!baseDict.TryGetValue(key, out var value))
                     return (false, null, null);
@@ -499,22 +493,22 @@ namespace SmartStrings
         }
 
         public static string Fill<T>(this string template, T values, TemplateEncoder encoder) =>
-            FillCore(template, values, null, encoder ?? throw new ArgumentNullException(nameof(encoder)));
+            FillCore(Parse(template), values, null, encoder ?? throw new ArgumentNullException(nameof(encoder)));
 
         public static string Fill<T>(this string template, T values, CultureInfo? culture, TemplateEncoder encoder) =>
-            FillCore(template, values, culture, encoder ?? throw new ArgumentNullException(nameof(encoder)));
+            FillCore(Parse(template), values, culture, encoder ?? throw new ArgumentNullException(nameof(encoder)));
 
         public static string FillStrict<T>(this string template, T values, TemplateEncoder encoder) =>
-            FillStrictCore(template, values, null, encoder ?? throw new ArgumentNullException(nameof(encoder)));
+            FillStrictCore(Parse(template), values, null, encoder ?? throw new ArgumentNullException(nameof(encoder)));
 
         public static string FillStrict<T>(this string template, T values, CultureInfo? culture, TemplateEncoder encoder) =>
-            FillStrictCore(template, values, culture, encoder ?? throw new ArgumentNullException(nameof(encoder)));
+            FillStrictCore(Parse(template), values, culture, encoder ?? throw new ArgumentNullException(nameof(encoder)));
 
         public static bool TryFill<T>(this string template, T values, TemplateEncoder encoder, out string? result, out IReadOnlyList<string> missing) =>
-            TryFillCore(template, values, null, encoder ?? throw new ArgumentNullException(nameof(encoder)), out result, out missing);
+            TryFillCore(Parse(template), values, null, encoder ?? throw new ArgumentNullException(nameof(encoder)), out result, out missing);
 
         public static bool TryFill<T>(this string template, T values, CultureInfo? culture, TemplateEncoder encoder, out string? result, out IReadOnlyList<string> missing) =>
-            TryFillCore(template, values, culture, encoder ?? throw new ArgumentNullException(nameof(encoder)), out result, out missing);
+            TryFillCore(Parse(template), values, culture, encoder ?? throw new ArgumentNullException(nameof(encoder)), out result, out missing);
 
         /// <summary>
         /// Extracts public instance property values from the model into a dictionary.
@@ -537,12 +531,11 @@ namespace SmartStrings
         /// Formats use <c>{key:format}</c> and fallbacks <c>{key??fallback}</c>.
         /// </summary>
         private static string FillWithObjects(
-            this string template, Func<string, object?> lookup, CultureInfo? culture = null, TemplateEncoder? encoder = null)
-        {
-            if (template is null) throw new ArgumentNullException(nameof(template));
+            List<TemplateSegment> segments, Func<string, object?> lookup, CultureInfo? culture = null, TemplateEncoder? encoder = null) =>
+            TemplateParser.Render(segments, lookup, ResolveCulture(culture), encoder);
 
-            return TemplateParser.Render(template, lookup, ResolveCulture(culture), encoder);
-        }
+        private static List<TemplateSegment> Parse(string template) =>
+            TemplateParser.Parse(template ?? throw new ArgumentNullException(nameof(template)));
     }
 
     /// <summary>
